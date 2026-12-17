@@ -1,0 +1,2691 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>模型架构说明书 · Model Architecture Sheet</title>
+<style>
+  :root {
+    --paper: #f5f2ea;
+    --paper-2: #efeade;
+    --ink: #171512;
+    --ink-2: #4a453c;
+    --ink-3: #6c6456;
+    --line: rgba(23, 21, 18, .2);
+    --line-soft: rgba(23, 21, 18, .07);
+    --accent: #c1440e;
+    --accent-soft: rgba(193, 68, 14, .08);
+    --teal: #16544e;
+    --c0: #c1440e;
+    --c1: #16544e;
+    --c2: #4b3f8f;
+    --c3: #8a6d1f;
+    --mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+    --serif: Georgia, "Times New Roman", "Songti SC", "SimSun", serif;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.66;
+    color: var(--ink);
+    background-color: var(--paper);
+    background-image: radial-gradient(1200px 600px at 80% -10%, rgba(193, 68, 14, .07), transparent 60%);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .shell { max-width: 1320px; margin: 0 auto; padding: 0 28px 96px; }
+
+  /* ---------- 顶栏 ---------- */
+  .masthead {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 24px; flex-wrap: wrap;
+    padding: 26px 0 16px; border-bottom: 2px solid var(--ink);
+  }
+  .wordmark {
+    font-family: var(--mono); font-size: 12px; letter-spacing: .22em;
+    text-transform: uppercase; color: var(--ink-2);
+  }
+  .wordmark b { color: var(--accent); font-weight: 700; }
+  .masthead h1 {
+    font-family: var(--serif); font-weight: 400; font-size: 25px;
+    letter-spacing: -.01em; margin: 0;
+  }
+  .masthead .sub {
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: .12em;
+    color: var(--ink-3); text-transform: uppercase;
+  }
+
+  /* ---------- 投放区 ---------- */
+  .dropzone {
+    margin-top: 24px;
+    border: 1px dashed rgba(23, 21, 18, .34);
+    background: rgba(255, 255, 255, .42);
+    padding: 34px 28px;
+    display: grid; gap: 18px;
+    transition: background .2s ease, border-color .2s ease, transform .2s ease;
+    position: relative;
+  }
+  .dropzone::before, .dropzone::after {
+    content: ""; position: absolute; width: 12px; height: 12px;
+    border: 1px solid var(--ink-3);
+  }
+  .dropzone::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+  .dropzone::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+  .dropzone.hot { background: var(--accent-soft); border-color: var(--accent); transform: translateY(-1px); }
+  .dropzone h2 {
+    font-family: var(--serif); font-weight: 400; font-size: 22px; margin: 0;
+  }
+  .dropzone p { margin: 0; color: var(--ink-2); max-width: 62ch; }
+  .dropzone .hint {
+    font-family: var(--mono); font-size: 12.5px; color: var(--ink-2);
+    letter-spacing: .03em;
+  }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button, .btn {
+    font-family: var(--mono); font-size: 12px; letter-spacing: .06em;
+    text-transform: uppercase;
+    padding: 9px 15px; border: 1px solid var(--ink); background: transparent;
+    color: var(--ink); cursor: pointer; transition: all .15s ease;
+  }
+  button:hover, .btn:hover { background: var(--ink); color: var(--paper); }
+  button.ghost { border-color: var(--line); color: var(--ink-2); }
+  button.ghost:hover { background: var(--paper-2); color: var(--ink); border-color: var(--ink-3); }
+  button.primary { background: var(--ink); color: var(--paper); }
+  button.primary:hover { background: var(--accent); border-color: var(--accent); }
+
+  /* ---------- 推理过程动画 ---------- */
+  .runner { border: 1px solid var(--line); background: rgba(255, 255, 255, .62); padding: 18px; }
+  .run-ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .run-ctl input[type="text"] {
+    flex: 1 1 220px; min-width: 170px; padding: 9px 11px; border: 1px solid var(--line);
+    background: #fff; color: var(--ink); font-family: var(--sans); font-size: 14px;
+  }
+  .run-ctl input[type="text"]:focus, .run-ctl input[type="number"]:focus {
+    outline: none; border-color: var(--accent);
+  }
+  .run-ctl .mini {
+    display: flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 12px; letter-spacing: .04em; color: var(--ink-2);
+  }
+  .run-ctl input[type="number"] {
+    width: 62px; padding: 7px 8px; border: 1px solid var(--line); background: #fff;
+    font-family: var(--mono); font-size: 13px; color: var(--ink);
+  }
+
+  .mode-switch { display: flex; margin: 16px 0 0; }
+  .mode-switch button { font-size: 12.5px; padding: 8px 18px; border: 1px solid var(--ink); }
+  .mode-switch button + button { border-left: 0; }
+  .mode-switch button.on { background: var(--ink); color: var(--paper); }
+  .mode-desc { margin: 10px 0 0; font-size: 13.5px; line-height: 1.7; color: var(--ink-2); }
+
+  .run-status { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .pill {
+    font-family: var(--mono); font-size: 12px; letter-spacing: .02em; color: var(--ink-2);
+    border: 1px solid var(--line); padding: 4px 9px; background: rgba(255, 255, 255, .78);
+  }
+  .pill.hot { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .run-canvas { margin-top: 16px; display: grid; gap: 10px; }
+  .run-label {
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--ink-2);
+  }
+  .run-row { display: flex; flex-wrap: wrap; gap: 5px; min-height: 24px; align-items: center; }
+  .tok {
+    font-family: var(--mono); font-size: 12.5px; padding: 3px 7px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink-2);
+    animation: pop .22s ease both;
+  }
+  .tok.out { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  @keyframes pop {
+    from { opacity: 0; transform: translateY(4px) scale(.94); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .rpipe { display: none; align-items: stretch; overflow-x: auto; padding-bottom: 4px; }
+  .rpipe.on { display: flex; }
+  .rnode {
+    flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; min-width: 104px;
+    border: 1px solid var(--line); background: rgba(255, 255, 255, .92);
+    padding: 10px 12px; font-family: var(--mono); font-size: 13px; color: var(--ink);
+    cursor: zoom-in;
+    transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+  }
+  .rnode .s { font-size: 11px; letter-spacing: .02em; color: var(--ink-2); }
+  .rnode.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); transform: translateY(-2px); }
+  .rnode.active .s { color: var(--accent); }
+  .rarrow {
+    flex: 1 1 26px; min-width: 18px; align-self: center; height: 1px;
+    background: var(--line); position: relative; transition: background .15s;
+  }
+  .rarrow::after {
+    content: ""; position: absolute; right: -1px; top: -4px;
+    border-left: 6px solid var(--line); border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent; transition: border-left-color .15s;
+  }
+  .rarrow.active { background: var(--accent); }
+  .rarrow.active::after { border-left-color: var(--accent); }
+
+  .kvbar { height: 14px; border: 1px solid var(--line); background: #fff; overflow: hidden; }
+  .kvfill { height: 100%; width: 0; background: linear-gradient(90deg, var(--teal), var(--accent)); transition: width .32s ease; }
+  .runner-note { margin: 14px 0 0; font-size: 12.5px; line-height: 1.75; color: var(--ink-2); }
+
+  /* ---------- 推理舞台 ---------- */
+  .spd { display: flex; margin-left: 2px; }
+  .spd button { padding: 6px 10px; font-size: 11px; border: 1px solid var(--line); background: transparent; color: var(--ink-2); }
+  .spd button + button { border-left: 0; }
+  .spd button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+  .stage {
+    position: relative; margin-top: 16px; height: 424px; overflow: hidden;
+    border: 1px solid var(--line);
+    background: linear-gradient(rgba(255, 255, 255, .7), rgba(255, 255, 255, .7)),
+      radial-gradient(640px 320px at 50% 0%, rgba(193, 68, 14, .07), transparent 70%);
+  }
+  .stage-head {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 3;
+    display: flex; align-items: baseline; gap: 12px; padding: 10px 14px;
+    border-bottom: 1px solid var(--line); background: rgba(245, 242, 234, .92);
+    font-family: var(--mono); font-size: 12px;
+  }
+  .stage-head .ph { color: var(--accent); letter-spacing: .06em; }
+  .stage-head .ph-sub { color: var(--ink-2); }
+  .stage-head .sp { margin-left: auto; color: var(--ink-3); }
+  .scene {
+    position: absolute; inset: 48px 0 46px 0; padding: 14px 20px;
+    display: flex; flex-direction: column; justify-content: center; gap: 12px;
+    opacity: 0; transform: translateX(26px); pointer-events: none;
+    transition: opacity .28s ease, transform .4s cubic-bezier(.22, .75, .2, 1);
+  }
+  .scene.on { opacity: 1; transform: none; pointer-events: auto; }
+  .stage-out {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+    display: flex; align-items: center; gap: 10px; padding: 9px 14px;
+    border-top: 1px solid var(--line); background: rgba(245, 242, 234, .92);
+    font-family: var(--mono); font-size: 11px; color: var(--ink-3);
+  }
+  .tok-out { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tok-out .o {
+    padding: 4px 8px; border: 1px solid var(--accent); background: var(--accent-soft);
+    color: var(--accent); font-size: 12px; animation: pop .3s both;
+  }
+
+  .sent-line { font-size: 21px; line-height: 1.6; letter-spacing: .04em; }
+  .sent-line span { color: var(--ink-3); padding: 0 1px; transition: color .18s ease, background .18s ease; }
+  .sent-line span.lit { color: var(--ink); background: rgba(193, 68, 14, .13); }
+  .chip-row, .id-row { display: flex; gap: 8px; flex-wrap: wrap; min-height: 28px; align-items: center; }
+  .tchip {
+    padding: 6px 10px; border: 1px solid var(--line); background: #fff;
+    font-family: var(--mono); font-size: 13px; opacity: .15;
+    transform: translateY(6px) scale(.94); transition: all .26s cubic-bezier(.2, .8, .2, 1);
+  }
+  .tchip.on { opacity: 1; transform: none; border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .tid { font-family: var(--mono); font-size: 11px; color: var(--ink-3); opacity: 0; transition: opacity .25s; }
+  .tid.on { opacity: 1; color: var(--accent); }
+  .shape-tag { font-family: var(--mono); font-size: 11px; color: var(--ink-2); }
+
+  .emb-wrap { display: grid; grid-template-columns: 120px 1fr 150px; gap: 20px; align-items: center; }
+  .emb-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; }
+  .emb-grid i { display: block; height: 15px; background: rgba(22, 84, 78, .12); transition: background .18s ease; }
+  .emb-grid i.hot { background: var(--accent); }
+  .emb-vec { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+  .emb-vec i { display: block; height: 12px; background: rgba(193, 68, 14, .1); transition: background .2s ease; }
+  .emb-vec i.on { background: var(--accent); }
+
+  .layer-wrap { display: grid; grid-template-columns: 210px 1fr; gap: 22px; align-items: center; }
+  .stack { position: relative; height: 200px; }
+  .stack i.pl {
+    position: absolute; left: 10px; width: 156px; height: 34px;
+    border: 1px solid rgba(193, 68, 14, .5); background: rgba(193, 68, 14, .07);
+    transform: skewX(-24deg);
+    transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+  }
+  .stack i.pl.lit { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 2px rgba(193, 68, 14, .14); }
+  .lpipe { display: flex; flex-direction: column; gap: 8px; }
+  .lrow2 { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .lbox2 {
+    padding: 7px 10px; border: 1px solid var(--line); background: #fff;
+    font-family: var(--mono); font-size: 11.5px; color: var(--ink-2);
+    transition: all .18s ease;
+  }
+  .lbox2.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); transform: translateY(-2px); }
+  .lbox2 .sh { display: block; margin-top: 2px; font-size: 9.5px; color: var(--ink-3); }
+  .lbox2.on .sh { color: var(--accent); }
+  .larr2 { color: var(--ink-3); font-family: var(--mono); font-size: 11px; }
+
+  .logit-row { display: flex; gap: 10px; align-items: flex-end; height: 150px; }
+  .logit {
+    flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end;
+    align-items: center; gap: 5px; font-family: var(--mono); font-size: 11px; color: var(--ink-2);
+  }
+  .logit .bar { width: 100%; height: 4px; background: var(--teal); transition: height .45s cubic-bezier(.22, .75, .2, 1), background .2s ease; }
+  .logit.on .bar { background: var(--accent); }
+  .logit.on { color: var(--accent); }
+
+  /* ---------- 横向架构图 / 平滑展开 ---------- */
+  .archwrap { margin-top: 4px; }
+  .archsvg g[data-exp] { cursor: pointer; }
+  .archsvg g[data-exp] .bx { transition: fill .18s ease, stroke .18s ease; }
+  .archsvg g[data-exp]:hover .bx { fill: var(--accent-soft); stroke: var(--accent); }
+  .archsvg g[data-exp].sel .bx { stroke: var(--accent); stroke-width: 2; }
+  .archsvg .plate { transition: fill .22s ease, stroke .22s ease; }
+  .archsvg g[data-exp]:hover .plate { stroke: var(--accent); }
+
+  .arch-hint {
+    margin: 12px 0 0; font-family: var(--mono); font-size: 11.5px;
+    letter-spacing: .03em; color: var(--ink-3);
+  }
+
+  /* ---------- 结构层放大弹窗（从结构框形变展开） ---------- */
+  .morph-layer { position: fixed; inset: 0; z-index: 95; display: none; }
+  .morph-layer.on { display: block; }
+  .morph-bg { position: absolute; inset: 0; background: rgba(23, 21, 18, 0); transition: background .3s ease; }
+  .morph-layer.on .morph-bg { background: rgba(23, 21, 18, .42); }
+  .morph-layer.closing .morph-bg { background: rgba(23, 21, 18, 0); }
+  .morph-card {
+    position: fixed; left: -9999px; top: -9999px; width: 320px; height: 80px;
+    background: var(--paper); border: 1px solid var(--ink); overflow: hidden;
+    box-shadow: 0 26px 70px rgba(0, 0, 0, .3);
+    transition: left .36s cubic-bezier(.22, .75, .2, 1), top .36s cubic-bezier(.22, .75, .2, 1),
+                width .36s cubic-bezier(.22, .75, .2, 1), height .36s cubic-bezier(.22, .75, .2, 1);
+  }
+  .mc-close {
+    position: absolute; top: 12px; right: 12px; z-index: 2; padding: 5px 10px;
+    border: 1px solid var(--line); background: var(--paper); color: var(--ink-2);
+    font-family: var(--mono); font-size: 11px; cursor: pointer;
+  }
+  .mc-close:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .mc-head { padding: 24px 26px 0; }
+  .mc-t { margin: 0; font-family: var(--serif); font-size: 25px; line-height: 1.25; }
+  .mc-s { margin-top: 6px; font-family: var(--mono); font-size: 12px; letter-spacing: .03em; color: var(--accent); }
+  .mc-body {
+    padding: 16px 26px 26px; opacity: 0; transition: opacity .24s ease;
+    display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr);
+    gap: 10px 26px; align-items: start;
+  }
+  .mc-body > .span2 { grid-column: 1 / -1; }
+  @media (max-width: 780px) { .mc-body { grid-template-columns: 1fr; } }
+  .mc-col { min-width: 0; }
+  .morph-card.ready .mc-body { opacity: 1; }
+  .mc-desc { margin: 0 0 14px; font-size: 14.5px; line-height: 1.85; color: var(--ink-2); }
+  .mc-desc b { color: var(--ink); }
+  .mc-sec { margin-top: 18px; }
+  .mc-sec h4 {
+    margin: 0 0 8px; font-family: var(--mono); font-size: 11.5px;
+    letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2);
+  }
+  .mc-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .mc-steps li {
+    display: flex; gap: 10px; padding-bottom: 6px; border-bottom: 1px dashed var(--line);
+    font-size: 13.5px; line-height: 1.7; color: var(--ink-2);
+  }
+  .mc-steps li b { flex: 0 0 22px; font-family: var(--mono); font-size: 11px; color: var(--accent); }
+  .mc-foot { margin-top: 16px; font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+
+  /* 分词器示意 */
+  .viz-tok { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .viz-tok .sent {
+    padding: 7px 12px; border: 1px solid var(--line); background: #fff;
+    font-family: var(--sans); font-size: 13.5px; color: var(--ink);
+  }
+  .viz-tok .arrow { color: var(--ink-3); font-family: var(--mono); }
+  .viz-piece { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; }
+  .viz-chip {
+    padding: 5px 9px; border: 1px solid var(--accent); border-radius: 2px;
+    background: var(--accent-soft); color: var(--accent);
+    font-family: var(--mono); font-size: 12.5px; animation: pop .3s ease both;
+  }
+  .viz-id { font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
+
+  /* 词嵌入三维示意 */
+  .viz3d { width: 100%; max-width: 460px; height: auto; display: block; }
+  .viz3d .ax { stroke: var(--ink-3); stroke-width: 1.2; }
+  .viz3d .axl { font-family: var(--mono); font-size: 11px; fill: var(--ink-2); }
+  .viz3d .vec { stroke-width: 1.6; fill: none; }
+  .viz3d .lbl { font-family: var(--mono); font-size: 11.5px; fill: var(--ink); }
+
+  /* 输出头矩阵示意 */
+  .viz-mat {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    font-family: var(--mono); font-size: 12px; color: var(--ink-2);
+  }
+  .viz-mat .m { padding: 18px 10px; border: 1px solid var(--line); background: #fff; text-align: center; font-size: 11px; line-height: 1.6; }
+  .viz-mat .m.hi { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+  /* 采样器概率条 */
+  .viz-bars { display: grid; gap: 6px; max-width: 460px; }
+  .viz-bars .bar {
+    display: grid; grid-template-columns: 76px 1fr 46px; gap: 8px; align-items: center;
+    font-family: var(--mono); font-size: 11.5px; color: var(--ink-2);
+  }
+  .viz-bars .track { height: 10px; background: var(--line-soft); }
+  .viz-bars .fill { height: 100%; background: var(--teal); }
+  .viz-bars .fill.hot { background: var(--accent); }
+
+  /* 术语、标签、3D 交互 */
+  .term { border-bottom: 1px dashed var(--ink-3); cursor: help; }
+  .viz-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .viz-tag {
+    padding: 3px 8px; border: 1px solid var(--accent); background: var(--accent-soft);
+    color: var(--accent); font-family: var(--mono); font-size: 11px;
+  }
+  .viz-chain { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
+  .viz-chain .cell {
+    padding: 8px 10px; border: 1px solid var(--line); background: #fff;
+    font-family: var(--mono); font-size: 11.5px; color: var(--ink-2);
+  }
+  .viz-chain .cell b { display: block; font-family: var(--sans); font-size: 12.5px; color: var(--ink); }
+  .viz-chain .cell small { display: block; margin-top: 3px; font-size: 10px; color: var(--ink-3); }
+  .viz-chain .op {
+    align-self: center; text-align: center; font-family: var(--mono);
+    font-size: 10px; line-height: 1.4; color: var(--accent);
+  }
+  .v3d-wrap { border: 1px solid var(--line); background: rgba(255, 255, 255, .55); }
+  .v3d-wrap canvas { display: block; width: 100%; height: 268px; cursor: grab; touch-action: none; }
+  .v3d-wrap canvas:active { cursor: grabbing; }
+  .v3d-tools {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    padding: 8px 10px; border-top: 1px solid var(--line);
+    font-family: var(--mono); font-size: 11px; color: var(--ink-2);
+  }
+  .v3d-tools input {
+    width: 52px; padding: 4px 6px; border: 1px solid var(--line); background: #fff;
+    font-family: var(--mono); font-size: 11.5px; color: var(--ink);
+  }
+  .v3d-tools input:focus { outline: none; border-color: var(--accent); }
+  .v3d-tools button {
+    padding: 4px 9px; border: 1px solid var(--ink); background: transparent;
+    font-family: var(--mono); font-size: 11px; cursor: pointer;
+  }
+  .v3d-tools button:hover { background: var(--ink); color: var(--paper); }
+
+  /* 词表示意 */
+  .viz-table { border: 1px solid var(--line); background: #fff; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); }
+  .viz-table .vh, .viz-table .vr { display: grid; grid-template-columns: 1.15fr .75fr 1fr; }
+  .viz-table .vh { background: var(--paper-2); font-size: 10.5px; letter-spacing: .06em; color: var(--ink-2); }
+  .viz-table .vh span, .viz-table .vr span { padding: 5px 8px; border-bottom: 1px solid var(--line-soft); }
+  .viz-table .vr:last-child span { border-bottom: 0; }
+  .viz-table .vr.hot { background: var(--accent-soft); color: var(--accent); }
+
+  /* 嵌入表示意 */
+  .viz-matrix { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 6px 8px; align-items: center; }
+  .viz-matrix .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; }
+  .viz-matrix .cell { height: 14px; background: rgba(22, 84, 78, .16); }
+  .viz-matrix .cell.hot { background: var(--accent); }
+  .viz-matrix .ay, .viz-matrix .ax { font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
+  .viz-matrix .ay { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; }
+  .viz-matrix .ax { grid-column: 2; text-align: center; }
+  .mc-caption { margin-top: 8px; font-family: var(--mono); font-size: 10.5px; line-height: 1.7; color: var(--ink-3); }
+
+  /* 名词小卡 */
+  .mc-note {
+    border-left: 2px solid var(--teal); background: rgba(22, 84, 78, .05);
+    padding: 8px 10px; font-size: 12.5px; line-height: 1.75; color: var(--ink-2);
+  }
+  .mc-note + .mc-note { margin-top: 8px; }
+  .mc-note b { color: var(--ink); }
+  .mc-note code { font-family: var(--mono); font-size: 11.5px; color: var(--accent); }
+
+  /* 单层结构（弹窗内复用） */
+  .lrow { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
+  .lrow + .lrow { margin-top: 10px; }
+  .lrow .ltag {
+    flex: 0 0 82px; display: flex; align-items: center;
+    font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: var(--accent);
+  }
+  .lblk {
+    flex: 0 0 auto; padding: 8px 11px; background: #fff; border: 1px solid var(--line);
+    font-family: var(--mono); font-size: 12px; color: var(--ink);
+  }
+  .lblk .s { display: block; margin-top: 3px; font-size: 10.5px; color: var(--ink-2); }
+  .lblk.hi { border-color: var(--accent); background: var(--accent-soft); }
+  .lblk.dash { border-style: dashed; color: var(--ink-2); }
+  .lrow .larr { align-self: center; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+
+  /* ---------- 横向推理管线（一根箭头推进） ---------- */
+  .hwrap { position: relative; margin-top: 4px; overflow-x: auto; padding: 26px 2px 8px; }
+  .hpipe { display: none; align-items: stretch; }
+  .hpipe.on { display: flex; }
+  .hnode {
+    flex: 0 0 auto; min-width: 104px; display: flex; flex-direction: column; gap: 3px;
+    padding: 10px 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .93);
+    font-family: var(--mono); font-size: 12.5px; color: var(--ink); cursor: zoom-in;
+    transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease, background .18s ease;
+  }
+  .hnode .s { font-size: 10.5px; color: var(--ink-2); }
+  .hnode.active {
+    border-color: var(--accent); background: var(--accent-soft);
+    transform: translateY(-3px); box-shadow: 0 6px 14px rgba(193, 68, 14, .12);
+  }
+  .hnode.active .s { color: var(--accent); }
+  .harr {
+    flex: 1 1 30px; min-width: 22px; align-self: center; height: 1px;
+    background: var(--line); position: relative; transition: background .2s ease;
+  }
+  .harr::after {
+    content: ""; position: absolute; right: -1px; top: -4px;
+    border-left: 6px solid var(--line); border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent; transition: border-left-color .2s ease;
+  }
+  .harr.active { background: var(--accent); }
+  .harr.active::after { border-left-color: var(--accent); }
+  .probe {
+    position: absolute; top: 2px; left: 0; font-family: var(--mono); font-size: 16px;
+    color: var(--accent); opacity: 0; pointer-events: none;
+    text-shadow: 0 0 10px rgba(193, 68, 14, .3);
+    transition: transform .4s cubic-bezier(.35, 0, .2, 1), opacity .25s ease;
+  }
+  .probe.on { opacity: 1; }
+  .ministack { display: block; margin-top: 6px; }
+  .ministack .plate { transition: fill .2s ease, stroke .2s ease; }
+  .ministack .plate.lit { fill: var(--accent); stroke: var(--accent); }
+
+  /* ---------- 主体 ---------- */
+  #app[hidden] { display: none; }
+
+  .grid {
+    display: grid; grid-template-columns: 290px minmax(0, 1fr);
+    gap: 38px; align-items: start; margin-top: 40px;
+  }
+  @media (max-width: 920px) { .grid { grid-template-columns: 1fr; gap: 28px; } }
+
+  aside { position: sticky; top: 20px; }
+  @media (max-width: 920px) { aside { position: static; } }
+
+  .specimen {
+    font-family: var(--serif); font-size: 34px; line-height: 1.12;
+    letter-spacing: -.02em; margin: 0 0 6px; word-break: break-word;
+  }
+  .specimen small {
+    display: block; font-family: var(--mono); font-size: 11.5px;
+    letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3);
+    margin-top: 8px;
+  }
+
+  .statlist { margin: 22px 0 0; border-top: 1px solid var(--ink); }
+  .statlist div {
+    display: flex; justify-content: space-between; gap: 12px;
+    padding: 8px 0; border-bottom: 1px solid var(--line);
+  }
+  .statlist dt {
+    font-family: var(--mono); font-size: 12px; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--ink-2); margin: 0;
+  }
+  .statlist dd {
+    margin: 0; font-family: var(--mono); font-size: 14px; color: var(--ink);
+    text-align: right;
+  }
+  .statlist dt .en {
+    margin-left: 4px; font-size: 10.5px; letter-spacing: .06em;
+    text-transform: uppercase; color: rgba(23, 21, 18, .48);
+  }
+  .statlist div { cursor: help; }
+
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+  .tag {
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: .05em;
+    padding: 4px 8px; border: 1px solid var(--line);
+    color: var(--ink-2); background: rgba(255, 255, 255, .5);
+  }
+  .tag.hot { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+  .note {
+    margin-top: 18px; padding: 11px 13px; border-left: 2px solid var(--teal);
+    background: rgba(22, 84, 78, .05); font-size: 13.5px; color: var(--ink-2);
+  }
+
+  section.panel { margin-bottom: 44px; }
+  .sec-head {
+    display: flex; align-items: baseline; gap: 12px;
+    border-bottom: 1px solid var(--ink); padding-bottom: 8px; margin-bottom: 18px;
+  }
+  .sec-head .num {
+    font-family: var(--mono); font-size: 12px; letter-spacing: .1em;
+    color: var(--accent);
+  }
+  .sec-head h2 {
+    font-family: var(--serif); font-weight: 400; font-size: 20px; margin: 0;
+  }
+  .sec-head .meta {
+    margin-left: auto; font-family: var(--mono); font-size: 11px;
+    color: var(--ink-3); letter-spacing: .04em;
+  }
+
+  /* 流程图 */
+  .flow { display: grid; gap: 0; }
+  .node {
+    border: 1px solid var(--line); background: rgba(255, 255, 255, .62);
+    padding: 10px 14px; display: flex; align-items: center; gap: 12px;
+  }
+  .node .k {
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--ink-2); min-width: 70px;
+  }
+  .node .v { font-size: 14.5px; }
+  .node .v b { font-weight: 600; }
+  .node .dim {
+    margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .node.stack {
+    border-left: 3px solid var(--accent); background: rgba(193, 68, 14, .045);
+  }
+  .node.stack .v { font-size: 14px; }
+  .arrow {
+    height: 18px; display: flex; align-items: center; justify-content: center;
+    color: var(--ink-3); font-family: var(--mono); font-size: 11px;
+  }
+  .arrow::before { content: "↓"; }
+
+  /* ---------- 结构图 SVG ---------- */
+  .archsvg { width: 100%; height: auto; display: block; }
+  .archsvg .bx { fill: rgba(255, 255, 255, .7); stroke: var(--line); stroke-width: 1; }
+  .archsvg .bx.stack { fill: rgba(193, 68, 14, .05); stroke: var(--accent); stroke-dasharray: 4 3; }
+  .archsvg .bx-in { fill: rgba(255, 255, 255, .55); stroke: var(--line); stroke-width: .8; }
+  .archsvg .bx.kv { fill: rgba(22, 84, 78, .06); stroke: var(--teal); }
+  .archsvg .bx.note { fill: rgba(23, 21, 18, .03); stroke-dasharray: 3 3; }
+  .archsvg .bx.hi { fill: var(--accent-soft); stroke: var(--accent); }
+  .archsvg .svg-t { font-family: var(--mono); font-size: 13px; fill: var(--ink); }
+  .archsvg .svg-s { font-family: var(--mono); font-size: 11px; fill: var(--ink-2); }
+  .archsvg .svg-h { font-family: var(--serif); font-size: 16px; fill: var(--ink); }
+  .archsvg .arw { stroke: var(--ink-2); stroke-width: 1.2; fill: none; }
+  .archsvg .ret { stroke: var(--ink-2); stroke-width: 1.2; stroke-dasharray: 4 3; fill: none; }
+  .archsvg .zoom { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 3 3; fill: none; }
+  .archsvg .ahd { fill: var(--ink-2); }
+  .archsvg g[data-zt] { cursor: zoom-in; }
+  .archsvg g[data-zt]:hover rect { stroke: var(--accent); stroke-width: 1.6; }
+  /* ---------- 参数量分布 ---------- */
+  .param-box { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--ink); }
+  .pb-head h4 { margin: 0; font-family: var(--serif); font-size: 18px; font-weight: 400; }
+  .pb-sub { margin: 6px 0 0; font-size: 12.5px; line-height: 1.7; color: var(--ink-2); }
+  .pb-table { margin-top: 12px; }
+  .pb-row {
+    display: grid; grid-template-columns: 10px 168px 84px minmax(60px, 1fr) 54px;
+    gap: 10px; align-items: center;
+    padding: 8px 0 6px; border-bottom: 1px solid var(--line-soft);
+    font-family: var(--mono); font-size: 12px;
+  }
+  .pb-row .sw { width: 10px; height: 10px; }
+  .pb-row .pb-name { font-family: var(--sans); font-size: 13.5px; color: var(--ink); }
+  .pb-row .pb-val { text-align: right; color: var(--ink); }
+  .pb-row .pb-bar { height: 6px; background: var(--line-soft); }
+  .pb-row .pb-bar i { display: block; height: 100%; }
+  .pb-row .pb-pct { text-align: right; color: var(--ink-3); }
+  .pb-row .pb-desc {
+    grid-column: 2 / -1; padding-top: 2px;
+    font-family: var(--sans); font-size: 12px; line-height: 1.6; color: var(--ink-2);
+  }
+  .pb-row.total { border-bottom: 0; border-top: 1px solid var(--ink); padding-top: 10px; }
+  .pb-row.total .pb-name { font-weight: 600; }
+  .pb-row.total .pb-val { font-size: 13px; font-weight: 600; }
+  .pb-foot {
+    margin-top: 12px; padding: 9px 11px; border-left: 2px solid var(--accent);
+    background: var(--accent-soft); font-size: 12.5px; line-height: 1.8; color: var(--ink-2);
+  }
+  .pb-foot b { color: var(--accent); }
+
+  /* ---------- 点击放大 ---------- */
+  [data-zt] { cursor: zoom-in; }
+  .zoom-layer {
+    position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center;
+    padding: 26px; background: rgba(23, 21, 18, .5);
+    animation: fade .16s ease both;
+  }
+  .zoom-layer[hidden] { display: none; }
+  .zoom-card {
+    position: relative; width: 720px; max-width: 100%; max-height: 84vh; overflow: auto;
+    background: var(--paper); border: 1px solid var(--ink);
+    box-shadow: 0 30px 70px rgba(0, 0, 0, .34); padding: 32px 34px 26px;
+    animation: rise .26s cubic-bezier(.22, .7, .2, 1) both;
+  }
+  .zoom-card .zt { font-family: var(--serif); font-size: 27px; line-height: 1.25; margin: 0 0 10px; }
+  .zoom-card .zs { font-family: var(--mono); font-size: 13px; color: var(--accent); letter-spacing: .03em; }
+  .zoom-card .zd { margin-top: 20px; font-size: 15px; line-height: 1.85; color: var(--ink-2); }
+  .zoom-card .zd b { color: var(--ink); font-weight: 600; }
+  .zoom-card .zfoot {
+    margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line);
+    font-family: var(--mono); font-size: 11.5px; color: var(--ink-3);
+  }
+  .zoom-close {
+    position: absolute; top: 12px; right: 12px; padding: 5px 10px;
+    border: 1px solid var(--line); background: transparent; color: var(--ink-2);
+    font-size: 11px; cursor: pointer;
+  }
+  .zoom-close:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+  /* ---------- 部署估算 ---------- */
+  .deploy-ctl { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 14px; }
+  .deploy-ctl select, .deploy-ctl input {
+    font-family: var(--mono); font-size: 12px; padding: 6px 8px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+  }
+  .deploy-ctl .mini { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+  .en2 { margin-left: 4px; font-size: 10.5px; color: rgba(23, 21, 18, .48); }
+  .deploy-sum { display: flex; flex-wrap: wrap; gap: 22px; margin: 4px 0 18px; }
+  .deploy-sum div { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+  .deploy-sum div b { display: block; font-size: 18px; font-weight: 500; color: var(--ink); letter-spacing: -.01em; }
+  table.tbl td.warn { color: var(--accent); }
+
+  /* 单层结构 */
+  .pipe { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+  .pipe .blk {
+    border: 1px solid var(--line); background: rgba(255, 255, 255, .7);
+    padding: 8px 10px; min-width: 92px;
+  }
+  .pipe .blk .t {
+    font-family: var(--mono); font-size: 12.5px; letter-spacing: .03em; color: var(--ink);
+  }
+  .pipe .blk .s {
+    font-family: var(--mono); font-size: 11px; color: var(--ink-2); margin-top: 3px;
+  }
+  .pipe .blk { cursor: zoom-in; transition: border-color .15s ease, background .15s ease; }
+  .pipe .blk:hover { border-color: var(--accent); }
+  .pipe .blk.hi { border-color: var(--accent); background: var(--accent-soft); }
+  .pipe .blk.dim { border-style: dashed; }
+  .pipe .sep {
+    display: flex; align-items: center; color: var(--ink-3);
+    font-family: var(--mono); font-size: 12px;
+  }
+  .pipe .sep::before { content: "→"; }
+
+  .subhead {
+    font-family: var(--mono); font-size: 12px; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--ink-2);
+    margin: 22px 0 10px; display: flex; align-items: center; gap: 8px;
+  }
+  .subhead::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+  /* GQA */
+  .headgrid { display: flex; flex-wrap: wrap; gap: 14px; }
+  .kvcol { display: grid; gap: 4px; }
+  .kvcol .qlabel {
+    font-family: var(--mono); font-size: 10px; color: var(--ink-3); letter-spacing: .06em;
+  }
+  .qchips { display: flex; gap: 3px; flex-wrap: wrap; max-width: 58px; }
+  .chip {
+    width: 11px; height: 11px; border: 1px solid var(--ink-3);
+    background: rgba(255, 255, 255, .8);
+  }
+  .legend {
+    margin-top: 12px; font-family: var(--mono); font-size: 12px; color: var(--ink-2);
+    display: grid; gap: 4px;
+  }
+
+  /* 表格 */
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.tbl th, table.tbl td {
+    text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  table.tbl th {
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--ink-2); font-weight: 400;
+    border-bottom: 1px solid var(--ink);
+  }
+  table.tbl td.num { font-family: var(--mono); text-align: right; white-space: nowrap; }
+  table.tbl tr.total td { border-top: 1px solid var(--ink); border-bottom: 0; font-weight: 600; }
+  table.tbl tr.total td.num { color: var(--accent); }
+
+  /* MoE */
+  .ticks { display: flex; flex-wrap: wrap; gap: 2px; margin: 8px 0 12px; }
+  .tick { width: 5px; height: 16px; background: rgba(23, 21, 18, .13); }
+  .tick.on { background: var(--accent); }
+  .kv { display: flex; flex-wrap: wrap; gap: 22px; }
+  .kv div { font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
+  .kv div b { display: block; font-size: 19px; color: var(--ink); font-weight: 500; letter-spacing: -.01em; }
+
+  /* 原始 JSON */
+  details.raw { border: 1px solid var(--line); background: rgba(255, 255, 255, .55); }
+  details.raw summary {
+    cursor: pointer; padding: 11px 14px; font-family: var(--mono);
+    font-size: 12.5px; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--ink-2);
+  }
+  details.raw pre {
+    margin: 0; padding: 0 14px 14px; overflow: auto; max-height: 420px;
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.6; color: var(--ink-2);
+  }
+
+  .error {
+    margin-top: 24px; padding: 14px 16px; border: 1px solid var(--accent);
+    background: var(--accent-soft); color: #7a2a08; font-size: 13.5px;
+  }
+  .error code { font-family: var(--mono); font-size: 12px; }
+
+  .reveal { animation: rise .55s cubic-bezier(.22, .7, .2, 1) both; }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  footer {
+    margin-top: 60px; padding-top: 16px; border-top: 1px solid var(--line);
+    font-family: var(--mono); font-size: 11px; color: var(--ink-3);
+    display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header class="masthead">
+    <div>
+      <div class="wordmark">Model <b>Architecture</b> Sheet</div>
+      <h1>模型架构说明书</h1>
+    </div>
+    <div class="sub">离线渲染 · 无需上传 · 单文件</div>
+  </header>
+
+  <label class="dropzone" id="dropzone" for="fileInput">
+    <div>
+      <h2>把 config.json 拖进来，或者直接拖整个模型目录</h2>
+      <p>只读 <code>config.json</code> 即可工作；若同目录还有 <code>model.safetensors.index.json</code>，会额外解析出真实的权重模块清单。</p>
+    </div>
+    <div class="hint">识别字段：hidden_size / num_hidden_layers / num_attention_heads / num_key_value_heads / kv_lora_rank / num_experts 等，名称不标准时会按常见别名回退。</div>
+    <div class="actions" onclick="event.preventDefault()">
+      <button class="primary" id="pickFile" type="button">选择 config.json</button>
+      <button type="button" id="pickDir">选择模型目录</button>
+    </div>
+  </label>
+
+  <input id="fileInput" type="file" accept=".json,application/json" multiple hidden />
+  <input id="dirInput" type="file" webkitdirectory directory multiple hidden />
+
+  <div id="error" class="error" hidden></div>
+
+  <div class="zoom-layer" id="zoomLayer" hidden>
+    <div class="zoom-card" role="dialog" aria-modal="true" aria-label="模块放大视图">
+      <button class="zoom-close" id="zoomClose" type="button">关闭 · ESC</button>
+      <div id="zoomBody"></div>
+    </div>
+  </div>
+
+  <div class="morph-layer" id="morphLayer" aria-hidden="true">
+    <div class="morph-bg" id="morphBg"></div>
+    <div class="morph-card" id="morphCard" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <main id="app" hidden>
+    <div class="grid">
+      <aside>
+        <h2 class="specimen" id="mName">—</h2>
+        <dl class="statlist" id="mStats"></dl>
+        <div class="tags" id="mTags"></div>
+        <div id="mNotes"></div>
+      </aside>
+      <div id="mBody"></div>
+    </div>
+  </main>
+
+  <footer>
+    <span>纯前端解析 · 所有文件只在浏览器内读取，不会上传</span>
+    <span id="stamp"></span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const els = {
+    drop: document.getElementById("dropzone"),
+    fileInput: document.getElementById("fileInput"),
+    dirInput: document.getElementById("dirInput"),
+    error: document.getElementById("error"),
+    app: document.getElementById("app"),
+    name: document.getElementById("mName"),
+    stats: document.getElementById("mStats"),
+    tags: document.getElementById("mTags"),
+    notes: document.getElementById("mNotes"),
+    body: document.getElementById("mBody"),
+    stamp: document.getElementById("stamp")
+  };
+
+  // ------------------------------------------------------------------
+  // 工具函数
+  // ------------------------------------------------------------------
+  function firstNum() {
+    for (let i = 0; i < arguments.length; i++) {
+      const v = arguments[i];
+      if (typeof v === "number" && isFinite(v)) return v;
+    }
+    return undefined;
+  }
+
+  function fmtCount(n) {
+    if (!isFinite(n)) return "—";
+    const units = [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
+    for (const [base, suffix] of units) {
+      if (n >= base) {
+        const v = n / base;
+        return v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0) + suffix;
+      }
+    }
+    return String(Math.round(n));
+  }
+
+  function fmtBytes(bytes) {
+    if (!isFinite(bytes)) return "—";
+    if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(1) + " GiB";
+    if (bytes >= 1024 ** 2) return (bytes / 1024 ** 2).toFixed(1) + " MiB";
+    return (bytes / 1024).toFixed(1) + " KiB";
+  }
+
+  function dtypeBytes(dtype, quantBits) {
+    if (quantBits) return quantBits / 8;
+    const d = String(dtype || "bfloat16").toLowerCase();
+    if (d.includes("32")) return 4;
+    if (d.includes("8")) return 1;
+    if (d.includes("4")) return 0.5;
+    return 2;
+  }
+
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // 放大弹层里允许少量标签（<b>），只需转义会破坏属性的字符
+  function attrRich(text) {
+    return String(text).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  }
+
+  // 等距立体叠片：固定画 5 层，不标注“画了几层”
+  function isoStack(o) {
+    const w = o.w;
+    const gap = o.gap;
+    const dx = Math.round(w * 0.22);
+    const rise = Math.round(dx * 0.55);
+    const th = Math.max(4, Math.round(w * 0.05));
+    let plates = "";
+    for (let i = 0; i < 5; i++) {
+      const y = -i * gap;
+      const op = (0.26 + i * 0.13).toFixed(2);
+      plates += '<g transform="translate(0,' + y + ')">' +
+        '<polygon class="plate" points="0,0 ' + w + ',0 ' + (w + dx) + ',-' + rise + " " + dx + ',-' + rise +
+          '" fill="rgba(193,68,14,' + op + ')" stroke="#b03d0c" stroke-width="1"/>' +
+        '<polygon points="0,0 ' + w + ',0 ' + w + "," + th + " 0," + th +
+          '" fill="rgba(120,40,8,.3)" stroke="#b03d0c" stroke-width=".7"/>' +
+        "</g>";
+    }
+    const top = -(4 * gap) - rise - 4;
+    const vb = "-4 " + top + " " + (w + dx + 8) + " " + (Math.abs(top) + th + 8);
+    const box = (o.x != null ? ' x="' + o.x + '" y="' + o.y + '"' : "") +
+      ' width="' + (o.width || w + dx + 8) + '" height="' + (o.height || Math.abs(top) + th + 8) + '"';
+    return '<svg class="' + (o.cls || "") + '"' + box +
+      ' viewBox="' + vb + '" preserveAspectRatio="xMidYMid meet">' + plates + "</svg>";
+  }
+
+  // ------------------------------------------------------------------
+  // 解析 config → 统一的参数模型
+  // ------------------------------------------------------------------
+  function extract(rawConfig) {
+    const notes = [];
+    let cfg = rawConfig;
+
+    for (const key of ["text_config", "llm_config", "language_config", "text_config_dict"]) {
+      const sub = cfg[key];
+      if (sub && typeof sub === "object" && firstNum(sub.hidden_size, sub.n_embd, sub.d_model)) {
+        notes.push("识别到多模态结构，语言模型部分取自 " + key);
+        cfg = Object.assign({}, cfg, sub);
+        break;
+      }
+    }
+
+    const hidden = firstNum(cfg.hidden_size, cfg.n_embd, cfg.d_model, cfg.hidden_dim);
+    const layers = firstNum(cfg.num_hidden_layers, cfg.n_layer, cfg.num_layers, cfg.n_layers, cfg.num_transformer_layers);
+    if (!hidden || !layers) {
+      throw new Error("没有找到 hidden_size / num_hidden_layers 字段，无法识别为 Transformer 配置");
+    }
+
+    const heads = firstNum(cfg.num_attention_heads, cfg.n_head, cfg.num_heads) || 1;
+    const kvHeads = firstNum(cfg.num_key_value_heads, cfg.num_kv_heads, cfg.n_head_kv) || heads;
+    const headDim = firstNum(cfg.head_dim, cfg.attention_head_dim, cfg.dim_head) || Math.round(hidden / heads);
+    const inter = firstNum(cfg.intermediate_size, cfg.ffn_dim, cfg.d_ff, cfg.mlp_hidden_size) || hidden * 4;
+    const vocab = firstNum(cfg.vocab_size, cfg.n_vocab) || 0;
+
+    const numExperts = firstNum(cfg.num_experts, cfg.num_local_experts, cfg.n_routed_experts, cfg.num_experts_per_layer);
+    const topk = firstNum(cfg.num_experts_per_tok, cfg.num_selected_experts, cfg.moe_topk, cfg.top_k, cfg.n_group_topk);
+    const sharedExperts = firstNum(cfg.n_shared_experts, cfg.num_shared_experts) || 0;
+    const moeInter = firstNum(cfg.moe_intermediate_size, cfg.expert_intermediate_size, cfg.moe_ffn_dim) || inter;
+    const densePrefix = firstNum(cfg.first_k_dense_replace, cfg.num_dense_layers) || 0;
+
+    const kvLora = firstNum(cfg.kv_lora_rank);
+    const mla = !!kvLora;
+
+    const layerTypesRaw = cfg.layer_types || cfg.layers_block_type || cfg.block_types;
+    const layerTypes = Array.isArray(layerTypesRaw) ? layerTypesRaw : null;
+    const normType = cfg.rms_norm_eps != null ? "RMSNorm" : (cfg.layer_norm_eps != null ? "LayerNorm" : "RMSNorm");
+    const attnType = mla ? "MLA" : kvHeads === 1 ? "MQA" : (kvHeads < heads ? "GQA" : "MHA");
+
+    const quant = cfg.quantization_config || null;
+
+    const model = {
+      name: cfg._name || cfg.model_type || "未命名模型",
+      arch: Array.isArray(cfg.architectures) ? cfg.architectures[0] : (cfg.architectures || "—"),
+      type: cfg.model_type || "—",
+      hidden: hidden,
+      layers: layers,
+      heads: heads,
+      kvHeads: kvHeads,
+      headDim: headDim,
+      inter: inter,
+      vocab: vocab,
+      maxPos: firstNum(cfg.max_position_embeddings, cfg.max_seq_len, cfg.seq_length) || 0,
+      act: cfg.hidden_act || cfg.activation_function || "gelu",
+      tie: !!cfg.tie_word_embeddings,
+      bias: !!cfg.attention_bias,
+      dtype: cfg.torch_dtype || (quant ? quant.quant_method : "bfloat16"),
+      quantBits: quant ? firstNum(quant.bits, quant.w_bit, quant.weight_bits) : undefined,
+      ropeTheta: cfg.rope_theta,
+      ropeScaling: cfg.rope_scaling || null,
+      sliding: firstNum(cfg.sliding_window, cfg.sliding_window_size),
+      isMoe: !!numExperts,
+      numExperts: numExperts || 0,
+      topk: topk || 0,
+      sharedExperts: sharedExperts,
+      moeInter: moeInter,
+      densePrefix: densePrefix,
+      mla: mla,
+      kvLora: kvLora,
+      layerTypes: layerTypes,
+      normType: normType,
+      attnType: attnType,
+      qLora: firstNum(cfg.q_lora_rank) || 0,
+      qkNope: firstNum(cfg.qk_nope_head_dim) || 0,
+      qkRope: firstNum(cfg.qk_rope_head_dim) || 0,
+      vDim: firstNum(cfg.v_head_dim) || headDim,
+      notes: notes,
+      raw: rawConfig
+    };
+
+    return model;
+  }
+
+  // ------------------------------------------------------------------
+  // 参数量 / 显存估算
+  // ------------------------------------------------------------------
+  function computeNumbers(p) {
+    const bytes = dtypeBytes(p.dtype, p.quantBits);
+    const h = p.hidden;
+
+    let attnPerLayer;
+    if (p.mla) {
+      const qDim = p.heads * (p.qkNope + p.qkRope);
+      const qa = p.qLora ? (h * p.qLora + p.qLora * qDim) : h * qDim;
+      const kva = h * (p.kvLora + p.qkRope) + p.kvLora * p.heads * (p.qkNope + p.vDim);
+      const o = p.heads * p.vDim * h;
+      attnPerLayer = qa + kva + o;
+    } else {
+      const q = h * p.heads * p.headDim;
+      const k = h * p.kvHeads * p.headDim;
+      const v = h * p.kvHeads * p.headDim;
+      const o = p.heads * p.headDim * h;
+      attnPerLayer = q + k + v + o + (p.bias ? (p.heads * 2 + p.kvHeads * 2) * p.headDim : 0);
+    }
+
+    const mlpDense = 3 * h * p.inter;                 // gate / up / down
+    const mlpMoe = p.isMoe
+      ? p.numExperts * 3 * h * p.moeInter + h * p.numExperts + p.sharedExperts * 3 * h * p.moeInter
+      : 0;
+
+    const denseLayers = p.isMoe ? Math.min(p.densePrefix, p.layers) : p.layers;
+    const moeLayers = p.isMoe ? p.layers - denseLayers : 0;
+
+    const embed = p.vocab * h;
+    const finalNorm = h;
+    const lmHead = p.tie ? 0 : p.vocab * h;
+
+    const attnTotal = p.layers * attnPerLayer;
+    const ffnTotal = denseLayers * mlpDense + moeLayers * mlpMoe;
+    const total = embed + attnTotal + ffnTotal + finalNorm + lmHead;
+
+    const kvPerToken = p.mla
+      ? p.layers * (p.kvLora + p.qkRope) * bytes
+      : p.layers * p.kvHeads * p.headDim * 2 * bytes;
+
+    // 每生成 1 个 token 实际参与计算的参数量（MoE 只算被激活的专家）
+    const mlpActive = p.isMoe
+      ? p.topk * 3 * h * p.moeInter + h * p.numExperts + p.sharedExperts * 3 * h * p.moeInter
+      : mlpDense;
+    const active = embed + p.layers * attnPerLayer + denseLayers * mlpDense + moeLayers * mlpActive + finalNorm + lmHead;
+
+    return {
+      bytes: bytes, embed: embed, attnPerLayer: attnPerLayer, attnTotal: attnTotal,
+      mlpActive: mlpActive, active: active,
+      mlpDense: mlpDense, mlpMoe: mlpMoe, denseLayers: denseLayers, moeLayers: moeLayers,
+      ffnTotal: ffnTotal, lmHead: lmHead, total: total,
+      weightBytes: total * bytes,
+      kvPerToken: kvPerToken,
+      kvAtMax: kvPerToken * (p.maxPos || 0),
+      kvAt4k: kvPerToken * 4096
+    };
+  }
+
+  // ------------------------------------------------------------------
+  // 渲染：左侧信息栏
+  // ------------------------------------------------------------------
+  function renderAside(model, stat) {
+    els.name.innerHTML = esc(model.name) + "<small>" + esc(model.arch) + "</small>";
+
+    const rows = [
+      ["层数", "layers", "解码层的堆叠数量，每层含一次注意力 + 一次 FFN", model.layers],
+      ["隐藏维度", "hidden", "每个 token 的向量宽度 hidden_size", model.hidden],
+      ["注意力头", "heads", "查询（Q）头的数量", model.heads],
+      ["KV 头", "kv heads", "K/V 头的数量，少于 Q 头即为 GQA", model.mla ? "MLA" : model.kvHeads],
+      ["头维度", "head dim", "每个注意力头的维度", model.headDim],
+      ["前馈维度", "ffn", "稠密层中间维；MoE 模型显示专家数", model.isMoe ? model.numExperts + " 个专家" : model.inter],
+      ["参数量", "params ≈", "按结构公式推算，非权重文件统计值", fmtCount(stat.total)],
+      ["权重显存", "weights ≈", "参数量 × 每参数字节数", fmtBytes(stat.weightBytes)]
+    ];
+    els.stats.innerHTML = rows.map(function (r) {
+      return '<div title="' + esc(r[2]) + '"><dt>' + esc(r[0]) +
+        ' <span class="en">' + esc(r[1]) + "</span></dt><dd>" + esc(r[3]) + "</dd></div>";
+    }).join("");
+
+    const tags = [];
+    tags.push({ t: model.type, hot: false });
+    if (model.mla) tags.push({ t: "MLA 压缩 KV", hot: true });
+    else if (model.kvHeads === 1) tags.push({ t: "MQA 单组 KV", hot: true });
+    else if (model.kvHeads < model.heads) tags.push({ t: "GQA 分组 " + model.heads + ":" + model.kvHeads, hot: true });
+    else tags.push({ t: "MHA 多头", hot: false });
+    if (model.isMoe) tags.push({ t: "MoE 专家路由 top-" + model.topk, hot: true });
+    if (model.sliding) tags.push({ t: "滑动窗口 " + model.sliding, hot: false });
+    if (model.ropeScaling) tags.push({ t: "RoPE 扩展", hot: false });
+    if (model.tie) tags.push({ t: "共享词表权重", hot: false });
+    tags.push({ t: String(model.dtype), hot: false });
+
+    els.tags.innerHTML = tags.map(function (t) {
+      return '<span class="tag' + (t.hot ? " hot" : "") + '">' + esc(t.t) + "</span>";
+    }).join("");
+
+    els.notes.innerHTML = model.notes.map(function (n) {
+      return '<div class="note">' + esc(n) + "</div>";
+    }).join("");
+  }
+
+  // ------------------------------------------------------------------
+  // 渲染：推理过程（输入 → 输出的动画）
+  // ------------------------------------------------------------------
+  const SUB = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉", "₁₀", "₁₁", "₁₂"];
+  let activeRun = { cancel: true };
+
+    function renderInference(model, stat) {
+    const V = fmtCount(model.vocab);
+    const html =
+      '<div class="runner" id="runner">' +
+        '<div class="run-ctl">' +
+          '<input type="text" id="runPrompt" value="显存为什么会被浪费" />' +
+          '<label class="mini">生成 token 数 <input type="number" id="runSteps" value="4" min="1" max="8" /></label>' +
+          '<button class="primary" id="runStart" type="button">开始</button>' +
+          '<button class="ghost" id="runPause" type="button">暂停</button>' +
+          '<button class="ghost" id="runReset" type="button">重置</button>' +
+          '<div class="spd" id="spdBox">' +
+            '<button type="button" data-spd="0.5">0.5×</button>' +
+            '<button type="button" data-spd="1" class="on">1×</button>' +
+            '<button type="button" data-spd="2">2×</button>' +
+            '<button type="button" data-spd="4">4×</button>' +
+          "</div>" +
+        "</div>" +
+        '<div class="mode-switch">' +
+          '<button type="button" class="on" id="modeMix">PD 混合</button>' +
+          '<button type="button" id="modeSep">PD 分离</button>' +
+        "</div>" +
+        '<p class="mode-desc" id="modeDesc"></p>' +
+        '<div class="run-status">' +
+          '<span class="pill" id="runPhase">待启动</span>' +
+          '<span class="pill" id="runStep">已生成 0 个 token</span>' +
+          '<span class="pill" id="runKv">KV 缓存 0</span>' +
+          '<span class="pill" id="runMem">总显存 —</span>' +
+          '<span class="pill" id="runBatch">本步处理 0 个 token</span>' +
+          '<span class="pill" id="runXfer" style="display:none">KV 传输 —</span>' +
+        "</div>" +
+        '<div class="stage" id="stage">' +
+          '<div class="stage-head">' +
+            '<span class="ph" id="stPhase">待启动</span>' +
+            '<span class="ph-sub" id="stSub">点「开始」，逐帧演示一次推理</span>' +
+            '<span class="sp" id="stSpd">1×</span>' +
+          "</div>" +
+
+          '<div class="scene on" id="scTok">' +
+            '<div class="run-label">① 分词器：文本 → 子词 → id</div>' +
+            '<div class="sent-line" id="stSent"></div>' +
+            '<div class="chip-row" id="stChips"></div>' +
+            '<div class="id-row" id="stIds"></div>' +
+          "</div>" +
+
+          '<div class="scene" id="scEmb">' +
+            '<div class="run-label">② 查嵌入表：id → ' + model.hidden + " 维向量</div>" +
+            '<div class="emb-wrap">' +
+              "<div>" +
+                '<div class="tchip on" id="embId">id —</div>' +
+                '<div class="shape-tag" style="margin-top:6px">词表 → id</div>' +
+              "</div>" +
+              "<div>" +
+                '<div class="emb-grid" id="embGrid"></div>' +
+                '<div class="shape-tag" style="margin-top:8px">嵌入表 [' + V + " × " + model.hidden + "] · 高亮行 = 当前 id</div>" +
+              "</div>" +
+              "<div>" +
+                '<div class="emb-vec" id="embVec"></div>' +
+                '<div class="shape-tag" style="margin-top:8px" id="embShape">[1, ' + model.hidden + "]</div>" +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+
+          '<div class="scene" id="scBlock">' +
+            '<div class="run-label">③ 解码层循环：注意力 + 前馈，一层层往下走</div>' +
+            '<div class="layer-wrap">' +
+              "<div>" +
+                '<div class="stack" id="stStack"></div>' +
+                '<div class="shape-tag" id="layerNo" style="text-align:center">等待</div>' +
+              "</div>" +
+              '<div class="lpipe">' +
+                '<div class="lrow2">' +
+                  '<span class="lbox2" data-g="0">RMSNorm</span><span class="larr2">→</span>' +
+                  '<span class="lbox2" data-g="1">Q / K / V 投影<span class="sh">Wq Wk Wv</span></span><span class="larr2">→</span>' +
+                  '<span class="lbox2" data-g="2">注意力打分<span class="sh">softmax(QKᵀ/√d)·V</span></span><span class="larr2">→</span>' +
+                  '<span class="lbox2" data-g="3">o_proj</span><span class="larr2">→</span>' +
+                  '<span class="lbox2" data-g="4">⊕ 残差</span>' +
+                "</div>" +
+                '<div class="lrow2">' +
+                  '<span class="lbox2" data-g="5">RMSNorm</span><span class="larr2">→</span>' +
+                  '<span class="lbox2" data-g="6">FFN 升维 → 激活 → 降维<span class="sh">' +
+                    (model.isMoe ? "MoE top-" + model.topk + " / " + model.numExperts : "中间维 " + model.inter) +
+                  '</span></span><span class="larr2">→</span>' +
+                  '<span class="lbox2" data-g="7">⊕ 残差</span>' +
+                "</div>" +
+                '<div class="shape-tag" id="kvTag">K/V → 写入 KV 缓存</div>' +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+
+          '<div class="scene" id="scHead">' +
+            '<div class="run-label">④ 输出头 → logits → 采样</div>' +
+            '<div class="logit-row" id="logitRow"></div>' +
+            '<div class="shape-tag" id="headShape">[1, ' + model.hidden + "] × [" + model.hidden + ", " + V + "] → [1, " + V + "]</div>" +
+          "</div>" +
+
+          '<div class="stage-out"><span>输出</span><div class="tok-out" id="stOut"></div></div>' +
+        "</div>" +
+        '<p class="runner-note" id="runHint">每一帧对应真实的一步：分词 → 查表 → 逐层计算 → logits → 采样。层号、维度、KV 全部来自当前 config。</p>' +
+      "</div>";
+
+    return section("02", "推理过程", "逐帧演示 · 可调速度", html);
+  }
+
+  function bindRunner(model, stat) {
+    const root = document.getElementById("runner");
+    if (!root) return;
+    const $ = function (s) { return root.querySelector(s); };
+
+    const ui = {
+      prompt: $("#runPrompt"), steps: $("#runSteps"),
+      start: $("#runStart"), pause: $("#runPause"), reset: $("#runReset"),
+      spdBox: $("#spdBox"), spdLbl: $("#stSpd"),
+      phase: $("#stPhase"), sub: $("#stSub"),
+      kv: $("#runKv"), mem: $("#runMem"), batch: $("#runBatch"),
+      step: $("#runStep"), xfer: $("#runXfer"), phasePill: $("#runPhase"),
+      sent: $("#stSent"), chips: $("#stChips"), ids: $("#stIds"),
+      embGrid: $("#embGrid"), embVec: $("#embVec"), embId: $("#embId"), embShape: $("#embShape"),
+      stack: $("#stStack"), layerNo: $("#layerNo"),
+      logits: $("#logitRow"),
+      out: $("#stOut"), hint: $("#runHint"),
+      modeDesc: $("#modeDesc"), mix: $("#modeMix"), sep: $("#modeSep"),
+      scenes: root.querySelectorAll(".scene"),
+      inner: root.querySelectorAll(".lbox2"),
+      kvTag: $("#kvTag")
+    };
+    if (!ui.start) return;
+
+    // 立体层片 / 嵌入表 / 向量条 / logits 骨架
+    let stackHtml = "";
+    for (let i = 0; i < 5; i++) {
+      stackHtml += '<i class="pl" style="top:' + (148 - i * 27) + 'px"></i>';
+    }
+    ui.stack.innerHTML = stackHtml;
+
+    let gridHtml = "";
+    for (let i = 0; i < 96; i++) gridHtml += "<i></i>";
+    ui.embGrid.innerHTML = gridHtml;
+
+    let vecHtml = "";
+    for (let i = 0; i < 12; i++) vecHtml += "<i></i>";
+    ui.embVec.innerHTML = vecHtml;
+
+    const CANDS = ["显存", "浪费", "内存", "不足", "原因", "占用", "空间", "的"];
+    const PROBS = [0.56, 0.19, 0.09, 0.055, 0.04, 0.025, 0.018, 0.012];
+    ui.logits.innerHTML = CANDS.map(function (c) {
+      return '<div class="logit"><span>' + c + '</span><div class="bar"></div></div>';
+    }).join("");
+
+    let speed = 1;
+    let running = false;
+    let guard = { cancel: true };
+    let kvBytes = 0;
+    let mode = "mix";
+
+    const sleep = function (ms) {
+      return new Promise(function (r) { setTimeout(r, Math.max(4, Math.round(ms / speed))); });
+    };
+    const scene = function (id) {
+      Array.prototype.forEach.call(ui.scenes, function (s) {
+        s.classList.toggle("on", s.id === id);
+      });
+    };
+    const setPh = function (a, b) {
+      ui.phase.textContent = a;
+      ui.sub.textContent = b || "";
+      ui.phasePill.textContent = a;
+    };
+
+    const tokenize = function (text) {
+      const s = String(text || "").replace(/\s+/g, " ").trim() || "显存";
+      if (s.length <= 6) return Array.from(s);
+      const out = [];
+      for (let i = 0; i < s.length; i += 2) out.push(s.slice(i, i + 2));
+      return out;
+    };
+
+    const updateKv = function () {
+      ui.kv.textContent = "KV 缓存 " + fmtBytes(kvBytes);
+      ui.mem.textContent = "总显存 " + fmtBytes(stat.weightBytes + kvBytes);
+    };
+    const setXfer = function (text, show) {
+      ui.xfer.style.display = show ? "" : "none";
+      ui.xfer.textContent = text;
+    };
+    const addOut = function (t) {
+      const d = document.createElement("span");
+      d.className = "o";
+      d.textContent = t;
+      ui.out.appendChild(d);
+    };
+
+    async function animTok(toks) {
+      scene("scTok");
+      ui.sent.innerHTML = "";
+      ui.chips.innerHTML = "";
+      ui.ids.innerHTML = "";
+      const text = String(ui.prompt.value || "显存").replace(/\s+/g, " ").trim() || "显存";
+      Array.from(text).forEach(function (ch) {
+        const s = document.createElement("span");
+        s.textContent = ch;
+        ui.sent.appendChild(s);
+      });
+      for (let i = 0; i < ui.sent.children.length; i++) {
+        if (guard.cancel) return false;
+        ui.sent.children[i].classList.add("lit");
+        await sleep(34);
+      }
+      const chips = toks.map(function (t) {
+        const d = document.createElement("span");
+        d.className = "tchip";
+        d.textContent = t;
+        ui.chips.appendChild(d);
+        return d;
+      });
+      const ids = toks.map(function () {
+        const d = document.createElement("span");
+        d.className = "tid";
+        d.textContent = "id " + (1000 + Math.floor(Math.random() * 9000));
+        ui.ids.appendChild(d);
+        return d;
+      });
+      for (let i = 0; i < toks.length; i++) {
+        if (guard.cancel) return false;
+        chips[i].classList.add("on");
+        ids[i].classList.add("on");
+        await sleep(120);
+      }
+      await sleep(150);
+      return true;
+    }
+
+    async function animEmb(toks) {
+      scene("scEmb");
+      setPh("② 查嵌入表", "id 当行号，从嵌入表取一行 " + model.hidden + " 维向量");
+      const cells = ui.embGrid.children;
+      const vcells = ui.embVec.children;
+      Array.prototype.forEach.call(cells, function (c) { c.classList.remove("hot"); });
+      Array.prototype.forEach.call(vcells, function (c) { c.classList.remove("on"); });
+      ui.embId.textContent = "id " + (8000 + toks.length * 137);
+      ui.embShape.textContent = "[" + toks.length + ", " + model.hidden + "]";
+      const row = 2;
+      for (let i = 0; i < 12; i++) {
+        if (guard.cancel) return false;
+        cells[row * 12 + i].classList.add("hot");
+        await sleep(36);
+      }
+      for (let i = 0; i < vcells.length; i++) {
+        if (guard.cancel) return false;
+        vcells[i].classList.add("on");
+        await sleep(26);
+      }
+      await sleep(140);
+      return true;
+    }
+
+    async function animLayers(label, count) {
+      scene("scBlock");
+      const plates = ui.stack.children;
+      Array.prototype.forEach.call(plates, function (p) { p.classList.remove("lit"); });
+      Array.prototype.forEach.call(ui.inner, function (b) { b.classList.remove("on"); });
+      for (let L = 1; L <= count; L++) {
+        if (guard.cancel) return false;
+        plates[(L - 1) % 5].classList.add("lit");
+        ui.layerNo.textContent = label + " · 第 " + L + " / " + model.layers + " 层";
+        for (let g = 0; g < 8; g++) {
+          if (guard.cancel) return false;
+          Array.prototype.forEach.call(ui.inner, function (b) {
+            if (Number(b.getAttribute("data-g")) === g) b.classList.add("on");
+          });
+          if (g === 2) {
+            ui.kvTag.textContent = "K/V → 写入 KV 缓存（每 token " + fmtBytes(stat.kvPerToken) + "）";
+          }
+          await sleep(26);
+          Array.prototype.forEach.call(ui.inner, function (b) { b.classList.remove("on"); });
+        }
+        await sleep(12);
+      }
+      return true;
+    }
+
+    async function animHead() {
+      scene("scHead");
+      const bars = ui.logits.children;
+      Array.prototype.forEach.call(bars, function (b) {
+        b.classList.remove("on");
+        b.querySelector(".bar").style.height = "4px";
+      });
+      for (let i = 0; i < bars.length; i++) {
+        if (guard.cancel) return -1;
+        bars[i].querySelector(".bar").style.height = Math.max(8, Math.round(PROBS[i] * 230)) + "px";
+        await sleep(52);
+      }
+      bars[0].classList.add("on");
+      await sleep(250);
+      return 0;
+    }
+
+    function resetStage() {
+      guard.cancel = true;
+      kvBytes = 0;
+      scene("scTok");
+      ui.sent.innerHTML = "";
+      ui.chips.innerHTML = "";
+      ui.ids.innerHTML = "";
+      ui.out.innerHTML = "";
+      ui.step.textContent = "已生成 0 个 token";
+      ui.batch.textContent = "本步处理 0 个 token";
+      ui.layerNo.textContent = "等待";
+      ui.kvTag.textContent = "K/V → 写入 KV 缓存";
+      Array.prototype.forEach.call(ui.stack.children, function (p) { p.classList.remove("lit"); });
+      Array.prototype.forEach.call(ui.inner, function (b) { b.classList.remove("on"); });
+      Array.prototype.forEach.call(ui.embGrid.children, function (c) { c.classList.remove("hot"); });
+      Array.prototype.forEach.call(ui.embVec.children, function (c) { c.classList.remove("on"); });
+      Array.prototype.forEach.call(ui.logits.children, function (b) {
+        b.classList.remove("on");
+        b.querySelector(".bar").style.height = "4px";
+      });
+      setXfer("KV 传输 —", mode === "sep");
+      updateKv();
+      setPh("待启动", "点「开始」，逐帧演示一次推理");
+      ui.hint.textContent = "每一帧对应真实的一步：分词 → 查表 → 逐层计算 → logits → 采样。层号、维度、KV 全部来自当前 config。";
+      ui.start.disabled = false;
+    }
+
+    function stop() {
+      running = false;
+      ui.start.disabled = false;
+      setPh("已暂停", "点「开始」重新播放");
+    }
+
+    async function play() {
+      if (running) return;
+      resetStage();
+      running = true;
+      guard = { cancel: false };
+      ui.start.disabled = true;
+
+      const toks = tokenize(ui.prompt.value).slice(0, 8);
+      const steps = Math.max(1, Math.min(8, Number(ui.steps.value) || 4));
+      const prefillCount = Math.min(model.layers, 24);
+
+      setPh("① 分词", "句子 → " + toks.length + " 个子词 → id");
+      ui.batch.textContent = "本步处理 " + toks.length + " 个 token";
+      if (!await animTok(toks)) return stop();
+      if (!await animEmb(toks)) return stop();
+
+      setPh(mode === "sep" ? "② Prefill · P 池" : "② Prefill",
+        toks.length + " 个 token 并行穿过 " + model.layers + " 层");
+      if (!await animLayers("Prefill", prefillCount)) return stop();
+
+      kvBytes += stat.kvPerToken * toks.length;
+      updateKv();
+
+      if (mode === "sep") {
+        const bytes = stat.kvPerToken * toks.length;
+        setPh("② KV 传输", "P 池 → 代理 → D 池");
+        setXfer("KV 传输 " + fmtBytes(bytes) + " · ≈" + ((bytes / 1e11) * 1000).toFixed(2) + " ms", true);
+        await sleep(760);
+        if (guard.cancel) return stop();
+      }
+
+      setPh("③ 输出头", "hidden → logits → 采样");
+      if (await animHead() < 0) return stop();
+      addOut(toks[0] || "显存");
+      ui.step.textContent = "已生成 1 个 token";
+      kvBytes += stat.kvPerToken;
+      updateKv();
+      await sleep(230);
+      if (guard.cancel) return stop();
+
+      for (let s = 2; s <= steps; s++) {
+        setPh("④ Decode 第 " + (s - 1) + " 步", "新 token 再穿过 " + model.layers + " 层");
+        ui.batch.textContent = "本步处理 1 个 token";
+        if (!await animLayers("Decode", 5)) return stop();
+        if (await animHead() < 0) return stop();
+        addOut(CANDS[s % CANDS.length]);
+        kvBytes += stat.kvPerToken;
+        ui.step.textContent = "已生成 " + s + " 个 token";
+        updateKv();
+        await sleep(190);
+        if (guard.cancel) return stop();
+      }
+
+      setPh("完成", "共 " + steps + " 个 token · KV " + fmtBytes(kvBytes));
+      ui.hint.textContent = "完成：权重 " + fmtBytes(stat.weightBytes) + " + KV " + fmtBytes(kvBytes) +
+        " ≈ " + fmtBytes(stat.weightBytes + kvBytes) + "；每 token KV " + fmtBytes(stat.kvPerToken) + "。";
+      running = false;
+      ui.start.disabled = false;
+    }
+
+    function setMode(m) {
+      mode = m;
+      ui.mix.classList.toggle("on", m === "mix");
+      ui.sep.classList.toggle("on", m === "sep");
+      ui.modeDesc.textContent = m === "mix"
+        ? "PD 混合：单实例内 prefill 与 decode 共用同一套权重，KV 不跨机传输。"
+        : "PD 分离：P 池只做 prefill 产首 token，KV 经高速链路传给 D 池，D 池逐步 decode。";
+      setXfer("KV 传输 —", m === "sep");
+    }
+
+    ui.start.addEventListener("click", play);
+    ui.pause.addEventListener("click", function () {
+      if (running) stop();
+    });
+    ui.reset.addEventListener("click", resetStage);
+    ui.spdBox.addEventListener("click", function (e) {
+      const b = e.target.closest("button[data-spd]");
+      if (!b) return;
+      speed = Number(b.getAttribute("data-spd")) || 1;
+      Array.prototype.forEach.call(ui.spdBox.children, function (x) { x.classList.remove("on"); });
+      b.classList.add("on");
+      ui.spdLbl.textContent = speed + "×";
+    });
+    ui.mix.addEventListener("click", function () { setMode("mix"); });
+    ui.sep.addEventListener("click", function () { setMode("sep"); });
+
+    setMode("mix");
+    resetStage();
+  }
+
+  // ------------------------------------------------------------------
+  // 渲染：结构图
+  // ------------------------------------------------------------------
+
+function renderOverview(model, stat) {
+    const h = model.hidden;
+    const v = fmtCount(model.vocab);
+    const kvDim = model.mla ? model.kvLora : model.kvHeads * model.headDim;
+
+    const part = function (key, x, y, w, hh, title, sub, cls) {
+      return '<g data-exp="' + key + '">' +
+        '<rect class="bx ' + (cls || "") + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + hh + '"/>' +
+        '<text class="svg-t" x="' + (x + w / 2) + '" y="' + (y + (sub ? 22 : hh / 2 + 4.5)) + '" text-anchor="middle">' + esc(title) + "</text>" +
+        (sub ? '<text class="svg-s" x="' + (x + w / 2) + '" y="' + (y + 41) + '" text-anchor="middle">' + esc(sub) + "</text>" : "") +
+        "</g>";
+    };
+    const arrow = function (x1, x2) {
+      return '<line class="arw" x1="' + x1 + '" y1="164" x2="' + x2 + '" y2="164" marker-end="url(#ah)"/>';
+    };
+
+    const stack = isoStack({ w: 130, gap: 11, x: 374, y: 150, width: 210, height: 96 });
+
+    const svg =
+      '<svg class="archsvg" viewBox="0 0 1080 360" role="img" aria-label="模型结构图（横向数据流）">' +
+        '<defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">' +
+        '<path d="M0,0 L8,4 L0,8 z" class="ahd"/></marker></defs>' +
+
+        part("tok", 8, 132, 124, 64, "分词器 Tokenizer", "文本 → token id") +
+        arrow(132, 158) +
+        part("emb", 158, 128, 150, 72, "Embedding 词嵌入层", "[V × H] 查表矩阵") +
+        arrow(308, 334) +
+
+        '<g data-exp="block">' +
+          '<rect class="bx stack" x="334" y="56" width="290" height="200" rx="3"/>' +
+          '<text class="svg-t" x="479" y="88" text-anchor="middle">Transformer Block × ' + model.layers + "</text>" +
+          '<text class="svg-s" x="479" y="108" text-anchor="middle">' +
+            (model.isMoe ? "MoE FFN" : "稠密 FFN") + " · " + (model.mla ? "MLA" : "GQA " + model.heads + ":" + model.kvHeads) +
+          "</text>" +
+          '<text class="svg-s" x="479" y="128" text-anchor="middle">自注意力 + 前馈 · 残差 + 归一化</text>' +
+          stack +
+        "</g>" +
+        arrow(624, 650) +
+
+        part("norm", 650, 132, 118, 64, "最终归一化", "RMSNorm") +
+        arrow(768, 794) +
+        part("head", 794, 128, 142, 72, "输出头 LM Head", "[H × V] → [B,S,V]") +
+        arrow(936, 962) +
+        part("sample", 962, 132, 114, 64, "采样器 Sampler", "logits → token") +
+
+        '<path class="arw" d="M479,256 V286" marker-end="url(#ah)"/>' +
+        part("kv", 374, 290, 210, 46, "KV 缓存 KV Cache", "[B, " + model.layers + ", " + kvDim + ", S]", "kv") +
+
+      "</svg>";
+
+    const rowOf = function (color, name, value, desc) {
+      const wPct = Math.max(0.5, Math.min(100, (value / stat.total) * 100));
+      return '<div class="pb-row">' +
+        '<span class="sw" style="background:' + color + '"></span>' +
+        '<span class="pb-name">' + name + "</span>" +
+        '<span class="pb-val">' + fmtCount(value) + "</span>" +
+        '<span class="pb-bar"><i style="width:' + wPct.toFixed(2) + "%;background:" + color + '"></i></span>' +
+        '<span class="pb-pct">' + ((value / stat.total) * 100).toFixed(1) + "%</span>" +
+        '<span class="pb-desc">' + desc + "</span>" +
+      "</div>";
+    };
+
+    const paramBox =
+      '<div class="param-box">' +
+        '<div class="pb-head">' +
+          '<h4>参数量分布：这 ' + fmtCount(stat.total) + " 个参数都在哪</h4>" +
+          '<p class="pb-sub">按 bf16 存放共 ' + fmtBytes(stat.weightBytes) +
+          "，右侧百分比是占总参数的比例；MoE 的「总参数」和「每 token 实际激活」是两回事。</p>" +
+        "</div>" +
+        '<div class="pb-table">' +
+          rowOf("var(--teal)", "Embedding 词嵌入表", stat.embed,
+            "词表 " + v + " × 隐藏维 " + h + "，只做查表、不参与矩阵乘" + (model.tie ? "；与输出头共享权重" : "")) +
+          rowOf("var(--accent)", "Transformer 注意力", stat.attnTotal,
+            "每层 Q/K/V/o 四个投影 × " + model.layers + " 层；" +
+            (model.mla ? "MLA 另外带 KV 压缩矩阵" : "GQA " + model.heads + ":" + model.kvHeads)) +
+          rowOf("var(--c2)", model.isMoe ? "FFN · 全部专家" : "FFN 前馈网络", stat.ffnTotal,
+            model.isMoe
+              ? model.numExperts + " 个专家的总量；每个 token 只激活 top-" + model.topk + " 个"
+              : "每层 gate/up/down 三个矩阵 × " + model.layers + " 层") +
+          rowOf("var(--c3)", "输出头 LM Head", stat.lmHead,
+            "隐藏维 " + h + " × 词表 " + v + (model.tie ? "，与嵌入表共享" : "，独立矩阵")) +
+          '<div class="pb-row total">' +
+            '<span class="sw" style="background:var(--ink)"></span>' +
+            '<span class="pb-name">合计</span>' +
+            '<span class="pb-val">' + fmtCount(stat.total) + "</span>" +
+            '<span class="pb-bar"><i style="width:100%;background:var(--ink)"></i></span>' +
+            '<span class="pb-pct">100%</span>' +
+            '<span class="pb-desc">必须整份加载进显存的权重 ≈ ' + fmtBytes(stat.weightBytes) + "</span>" +
+          "</div>" +
+        "</div>" +
+        (model.isMoe
+          ? '<div class="pb-foot">每 token 实际激活 <b>' + fmtCount(stat.active) + "</b>（占总参数 " +
+            ((stat.active / stat.total) * 100).toFixed(1) + "%）：推理时每个 token 只走 top-" + model.topk +
+            " 个专家，所以算力按激活量算、显存按总量算 —— 这才是 MoE 省算力不省显存的原因。</div>"
+          : '<div class="pb-foot">稠密模型：每生成 1 个 token 都要用全部 ' + fmtCount(stat.active) +
+            " 个参数，显存与算力都按全量计算。</div>") +
+      "</div>";
+
+    const body =
+      '<div class="archwrap" id="archWrap">' + svg +
+        '<p class="arch-hint">每个框代表一个结构层。点击它，框会放大成弹窗，展示该层的结构、作用与执行过程。</p>' +
+        paramBox +
+      "</div>";
+
+    return section("01", "模型结构图", "横向数据流 · 点击结构层放大", body);
+  }
+
+  // 结构图的点击展开：解码层展开单层内部，其余展开说明
+    // 结构层的点击：从原方框位置放大成弹窗，展示结构、作用与执行过程
+    // 结构层的点击：从原方框位置放大成弹窗，展示结构、作用与执行过程
+  function bindOverview(model, stat) {
+    const wrap = document.getElementById("archWrap");
+    const layer = document.getElementById("morphLayer");
+    const card = document.getElementById("morphCard");
+    const bg = document.getElementById("morphBg");
+    if (!wrap || !layer || !card) return;
+
+    const h = model.hidden;
+    const V = fmtCount(model.vocab);
+    const headDim = model.heads * model.headDim;
+    const kvDim = model.mla ? model.kvLora : model.kvHeads * model.headDim;
+    const perLayer = stat.attnPerLayer + (model.isMoe ? stat.mlpMoe : stat.mlpDense);
+    const ffnDim = model.isMoe ? model.moeInter : model.inter;
+    const norm = model.normType || "RMSNorm";
+
+    const term = function (word, tip) {
+      return '<span class="term" title="' + esc(tip) + '">' + word + "</span>";
+    };
+    const stepList = function (arr) {
+      return '<div class="mc-sec"><h4>执行过程</h4><ol class="mc-steps">' +
+        arr.map(function (s, i) {
+          return "<li><b>" + (i + 1) + "</b><span>" + s + "</span></li>";
+        }).join("") + "</ol></div>";
+    };
+    const chip = function (t) {
+      return '<span class="viz-piece"><span class="viz-chip">' + esc(t) +
+        '</span><span class="viz-id">id</span></span>';
+    };
+    const bars = [["显存", 62, "hot"], ["浪费", 21, ""], ["内存", 9, ""], ["原因", 5, ""], ["其他", 3, ""]]
+      .map(function (b) {
+        return '<div class="bar"><span>' + b[0] + '</span><div class="track"><div class="fill ' +
+          b[2] + '" style="width:' + b[1] + '%"></div></div><span>' + b[1] + "%</span></div>";
+      }).join("");
+
+    // 结构差异：层类型 / FFN 形态，全部来自 config
+    const layerTypes = model.layerTypes;
+    const typeCounts = {};
+    if (layerTypes) layerTypes.forEach(function (t) { typeCounts[t] = (typeCounts[t] || 0) + 1; });
+    const typeNames = Object.keys(typeCounts);
+    const hasLinear = typeNames.some(function (t) { return /linear|mamba|ssm|recurrent/i.test(t); });
+    const actName = String(model.act || "");
+    const ffnHtml = model.isMoe
+      ? 'MoE<span class="s">top-' + model.topk + " / " + model.numExperts + " · 中间维 " + ffnDim + "</span>"
+      : (/silu/i.test(actName) ? "SwiGLU FFN" : (/gelu/i.test(actName) ? "GeGLU / GELU FFN" : "FFN")) +
+        '<span class="s">中间维 ' + ffnDim + " · " + esc(actName || "gelu") + "</span>";
+
+    // 三维向量空间：可拖动旋转、可输入向量
+    function initVec3d(canvas) {
+      const ctx = canvas.getContext("2d");
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const state = {
+        yaw: -0.72, pitch: 0.42, drag: null, raf: 0,
+        vecs: [
+          { x: 2, y: 1.2, z: 1, label: "示意 A", color: "#c1440e" },
+          { x: 1.1, y: 0.6, z: 1.8, label: "示意 B", color: "#c1440e" }
+        ]
+      };
+      const palette = ["#c1440e", "#16544e", "#4b3f8f", "#8a6d1f"];
+
+      function fit() {
+        const w = canvas.clientWidth || 360;
+        const hh = canvas.clientHeight || 268;
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(hh * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(hh * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { w: w, h: hh };
+      }
+
+      function prj(p, w, hh) {
+        const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+        const x1 = p.x * cy - p.z * sy;
+        const z1 = p.x * sy + p.z * cy;
+        const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+        const y1 = p.y * cp - z1 * sp;
+        const s = Math.min(w, hh) * 0.17;
+        return { x: w / 2 + x1 * s, y: hh / 2 - y1 * s };
+      }
+
+      function seg(a, b, color, width) {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width || 1;
+        ctx.stroke();
+      }
+
+      function draw() {
+        const size = fit();
+        const w = size.w, hh = size.h;
+        ctx.clearRect(0, 0, w, hh);
+
+        for (let i = -2; i <= 2; i++) {
+          seg(prj({ x: i, y: 0, z: -2 }, w, hh), prj({ x: i, y: 0, z: 2 }, w, hh), "rgba(23,21,18,.10)");
+          seg(prj({ x: -2, y: 0, z: i }, w, hh), prj({ x: 2, y: 0, z: i }, w, hh), "rgba(23,21,18,.10)");
+        }
+
+        const o = prj({ x: 0, y: 0, z: 0 }, w, hh);
+        [[{ x: 2.6, y: 0, z: 0 }, "#c1440e", "x"],
+         [{ x: 0, y: 2.6, z: 0 }, "#16544e", "y"],
+         [{ x: 0, y: 0, z: 2.6 }, "#4b3f8f", "z"]].forEach(function (a) {
+          const t = prj(a[0], w, hh);
+          seg(o, t, a[1], 1.6);
+          ctx.font = "11px Consolas, monospace";
+          ctx.fillStyle = a[1];
+          ctx.fillText(a[2], t.x + 4, t.y - 3);
+        });
+
+        state.vecs.forEach(function (v) {
+          const t = prj(v, w, hh);
+          seg(o, t, v.color, 2);
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = v.color;
+          ctx.fill();
+          ctx.font = "11px Consolas, monospace";
+          ctx.fillStyle = v.color;
+          ctx.fillText(v.label, t.x + 6, t.y - 6);
+        });
+      }
+
+      function tick() {
+        if (!state.drag) state.yaw += 0.005;
+        draw();
+        state.raf = requestAnimationFrame(tick);
+      }
+
+      canvas.addEventListener("pointerdown", function (e) {
+        state.drag = { x: e.clientX, y: e.clientY };
+        if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener("pointermove", function (e) {
+        if (!state.drag) return;
+        state.yaw += (e.clientX - state.drag.x) * 0.01;
+        state.pitch = Math.max(-1.1, Math.min(1.1, state.pitch + (e.clientY - state.drag.y) * 0.008));
+        state.drag = { x: e.clientX, y: e.clientY };
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach(function (t) {
+        canvas.addEventListener(t, function () { state.drag = null; });
+      });
+
+      const add = card.querySelector("#vAdd");
+      const clr = card.querySelector("#vClr");
+      if (add) add.addEventListener("click", function () {
+        const x = Number(card.querySelector("#vX").value);
+        const y = Number(card.querySelector("#vY").value);
+        const z = Number(card.querySelector("#vZ").value);
+        if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return;
+        state.vecs.push({
+          x: x, y: y, z: z,
+          label: "(" + x + ", " + y + ", " + z + ")",
+          color: palette[state.vecs.length % palette.length]
+        });
+      });
+      if (clr) clr.addEventListener("click", function () { state.vecs = []; });
+
+      tick();
+      return function () { cancelAnimationFrame(state.raf); };
+    }
+
+    const CONTENT = {
+      tok: {
+        t: "分词器 Tokenizer",
+        s: "字符串 → token id 序列",
+        body:
+          '<div class="mc-col">' +
+            '<p class="mc-desc">分词器只做一件事：把文字换成 <b>词表里的整数 id</b>。它<b>不产生向量</b>，向量是下一层 Embedding 的事。</p>' +
+            '<div class="mc-sec"><h4>词表长什么样（片段）</h4>' +
+              '<div class="viz-table">' +
+                '<div class="vh"><span>token</span><span>id</span><span>备注</span></div>' +
+                '<div class="vr"><span>显存</span><span>8734</span><span>完整词</span></div>' +
+                '<div class="vr"><span>显</span><span>11230</span><span>子词</span></div>' +
+                '<div class="vr"><span>存</span><span>3371</span><span>子词</span></div>' +
+                '<div class="vr"><span>为什么</span><span>2741</span><span>高频组合</span></div>' +
+                '<div class="vr"><span>浪费</span><span>5102</span><span>完整词</span></div>' +
+                '<div class="vr"><span>的</span><span>1053</span><span>高频单字</span></div>' +
+                '<div class="vr"><span>&lt;|endoftext|&gt;</span><span>151643</span><span>特殊符号</span></div>' +
+              "</div>" +
+              '<div class="mc-caption">整表 ' + V + ' 行，存在 tokenizer.json（BPE 另含 merges.txt），加载后驻留 CPU 内存，不占显存。id 为示意。</div>' +
+            "</div>" +
+          "</div>" +
+          '<div class="mc-col">' +
+            '<div class="viz-tok"><span class="sent">显存为什么会被浪费</span><span class="arrow">→</span>' +
+              ["显存", "为什么", "会被", "浪费"].map(chip).join("") + "</div>" +
+            stepList([
+              "<b>规范化</b>：全角转半角、压缩空白，必要时补 BOS / EOS",
+              "<b>预切分</b>：按空白、标点、中文单字先切开",
+              "<b>合并</b>：按 " + term("BPE", "Byte Pair Encoding：反复合并语料里最高频的相邻符号对，得到 merges 规则表") + " 的 merges 规则，把高频相邻对合成子词",
+              "<b>查词表</b>：每段换成 id，拼成 [S]；未登录词退化为字节或 unk",
+              "<b>到此结束</b>：输出只是整数序列，向量化交给下一层 Embedding"
+            ]) +
+            '<div class="mc-foot">词表大小 ' + V + "；切分为示意，真实结果取决于该模型的分词表。</div>" +
+          "</div>"
+      },
+
+      emb: {
+        t: "Embedding 词嵌入层",
+        s: "[" + V + " × " + h + "] 查表矩阵",
+        body:
+          '<div class="mc-col">' +
+            '<p class="mc-desc">id 在这里才变成向量：用 id 当行号，取出嵌入表的一行 ' + h + ' 维向量。语义相近的词方向接近 —— 下图把高维压到三维，可拖动旋转，也能输入自己的向量。</p>' +
+            '<div class="v3d-wrap">' +
+              '<canvas id="vec3d"></canvas>' +
+              '<div class="v3d-tools">' +
+                '<span>x</span><input id="vX" type="number" step="0.1" value="1.8" />' +
+                '<span>y</span><input id="vY" type="number" step="0.1" value="1.4" />' +
+                '<span>z</span><input id="vZ" type="number" step="0.1" value="0.9" />' +
+                '<button id="vAdd" type="button">画向量</button>' +
+                '<button id="vClr" type="button">清空</button>' +
+                '<span style="margin-left:auto;color:var(--ink-3)">拖动旋转</span>' +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+          '<div class="mc-col">' +
+            '<div class="mc-sec"><h4>嵌入表长什么样</h4>' +
+              '<div class="viz-matrix">' +
+                '<span class="ay">id ↓</span>' +
+                '<div class="grid">' +
+                  (function () {
+                    let s = "";
+                    for (let i = 0; i < 96; i++) {
+                      s += '<span class="cell' + (i >= 24 && i < 36 ? " hot" : "") + '"></span>';
+                    }
+                    return s;
+                  })() +
+                "</div>" +
+                '<span class="ax">维度 ' + h + " →</span>" +
+              "</div>" +
+              '<div class="mc-caption">' + V + " 行 × " + h + " 列，高亮那一行就是「显存」这个 id 查出的向量；整表 " + fmtBytes(stat.embed * stat.bytes) + "，常驻显存。</div>" +
+            "</div>" +
+            stepList([
+              "token id 当行号，去嵌入表取第 i 行 → " + h + " 维向量",
+              "S 个 id 并行查表，得到 [B,S," + h + "]",
+              "顺序信息由 " + term("RoPE", "旋转位置编码：把位置写成 Q/K 的旋转角，让注意力感知先后") + " 在注意力里注入，不在这一步"
+            ]) +
+            '<div class="mc-foot">三维图与矩阵均为示意。</div>' +
+          "</div>"
+      },
+
+      block: {
+        t: "Transformer Block × " + model.layers,
+        s: "每层结构相同 · 算子随模型不同",
+        body:
+          '<div class="mc-col">' +
+            '<p class="mc-desc">这 ' + model.layers + " 层结构相同、权重各自独立。每层 = <b>" + model.attnType +
+              " 自注意力</b> + <b>" + (model.isMoe ? "MoE 前馈" : "前馈网络") + "</b>，外面套 " + norm + " 与残差。</p>" +
+            '<div class="lrow"><span class="ltag">注意力</span><span class="lblk">' + norm +
+              '</span><span class="larr">→</span><span class="lblk hi">' + model.attnType +
+              ' 自注意力<span class="s">Q ' + headDim + " · KV " + kvDim + "</span></span>" +
+              '<span class="larr">→</span><span class="lblk">o_proj</span><span class="larr">→</span><span class="lblk dash">⊕</span></div>' +
+            '<div class="lrow"><span class="ltag">前馈</span><span class="lblk">' + norm +
+              '</span><span class="larr">→</span><span class="lblk hi">' + ffnHtml +
+              '</span><span class="larr">→</span><span class="lblk dash">⊕</span></div>' +
+            '<div class="mc-note"><b>注意力在算什么</b>：<code>Q=xWq, K=xWk, V=xWv</code>，打分 <code>softmax(QKᵀ/√d)</code> 后对 V 加权求和。' +
+              (model.mla
+                ? "MLA 把 K/V 压到 " + kvDim + " 维 latent 再缓存。"
+                : "GQA 让 " + model.heads + " 个 Q 头共享 " + model.kvHeads + " 组 K/V，缓存小 " +
+                  Math.round(model.heads / Math.max(1, model.kvHeads)) + " 倍。") + "</div>" +
+            '<div class="mc-note"><b>前馈在做什么</b>：先升维到中间维 ' + ffnDim + "，过一次激活，再降回 " + h +
+              "；逐 token 独立，不与其他 token 交互。" + (model.isMoe ? " MoE 只激活 top-" + model.topk + " 个专家。" : "") + "</div>" +
+            (typeNames.length
+              ? '<div class="mc-sec"><h4>config 里检测到的层类型</h4><div class="viz-tags">' +
+                typeNames.map(function (k) {
+                  return '<span class="viz-tag">' + esc(k) + " × " + typeCounts[k] + "</span>";
+                }).join("") + "</div></div>"
+              : "") +
+          "</div>" +
+          '<div class="mc-col">' +
+            stepList([
+              "输入 [B,S,H] 先过 " + norm + "，再算 Q / K / V",
+              "注意力按打分加权 V，得到新的上下文表示",
+              hasLinear
+                ? "混合层结构：linear / SSM 层不写完整 KV，只有 full_attention 层累积 KV"
+                : "K/V 写入 " + term("KV 缓存", "缓存历史 K/V，decode 时复用，避免每 token 重算整段历史") + "：每 token " + fmtBytes(stat.kvPerToken),
+              "残差相加 → " + norm + " → 前馈 → 再残差相加",
+              "输出形状不变，交给下一层；最后一层输出去最终归一化"
+            ]) +
+            '<div class="mc-note"><b>' + norm + " 是什么</b>：<code>x / √(mean(x²)+ε) × γ</code>。逐个 token 独立计算，不跨 token；只缩放不减均值，比 LayerNorm 省算力，用来压住深层数值范围。</div>" +
+            '<div class="mc-note"><b>残差是什么</b>：<code>输出 = 子层(x) + x</code>，形状不变。给梯度一条直通路径，几十层才训得起来；也让每层只学「相对输入的增量」。</div>' +
+            '<div class="mc-foot">单层 ≈ ' + fmtCount(perLayer) + " 参数（注意力 " + fmtCount(stat.attnPerLayer) +
+            " + 前馈 " + fmtCount(model.isMoe ? stat.mlpMoe : stat.mlpDense) + "）；形态按 hidden_act=" +
+            esc(actName || "gelu") + (model.isMoe ? "、MoE " + model.numExperts + " 专家" : "") + " 推断。</div>" +
+          "</div>"
+      },
+
+      norm: {
+        t: "最终归一化 " + norm,
+        s: "[B,S," + h + "] → 形状不变",
+        body:
+          '<div class="mc-col">' +
+            '<p class="mc-desc">所有 Block 之后收尾的一次归一化：逐 token 缩放，把数值范围收稳，再交给输出头。它<b>不改变维度</b>，本身只有 ' + h + " 个缩放参数。</p>" +
+            '<div class="viz-mat"><span class="m">x</span><span>÷</span><span class="m hi">RMS(x)</span><span>×</span><span class="m">γ</span></div>' +
+          "</div>" +
+          '<div class="mc-col">' +
+            stepList([
+              "对每个 token 的 " + h + " 维向量求" + term("均方根", "RMS = √(mean(x²))，不看均值，只按幅值缩放") + " RMS",
+              "各元素除以 RMS，让向量长度回到 1 附近",
+              "再乘可学习的缩放 γ（逐维）",
+              "形状仍是 [B,S," + h + "]，直接进输出头"
+            ]) +
+            '<div class="mc-foot">' + norm + " 相比 LayerNorm 少了减均值一步，计算更省，是目前主流选择。</div>" +
+          "</div>"
+      },
+
+      head: {
+        t: "输出头 LM Head",
+        s: "[B,S," + h + "] → [B,S," + V + "]",
+        body:
+          '<div class="mc-col">' +
+            '<p class="mc-desc">把隐藏向量投影到词表大小，得到每个位置对全词表的打分 ' +
+              term("logits", "未归一化的打分，softmax 之后才是概率") + "。推理只用最后一个位置。</p>" +
+            '<div class="viz-mat"><span class="m">[S, ' + h + ']</span><span>×</span><span class="m hi">W<br>' +
+              h + " × " + V + '</span><span>=</span><span class="m">[S, ' + V + "]</span></div>" +
+          "</div>" +
+          '<div class="mc-col">' +
+            stepList([
+              "取最后一层的末位 hidden（decode 时只有 1 个位置）",
+              "乘输出矩阵 W（H × V）得到 logits",
+              model.tie ? "与嵌入表共享权重，不额外占参数" : "独立矩阵，约 " + fmtCount(stat.lmHead) + " 个参数",
+              "logits 交给采样器选下一个 token"
+            ]) +
+            '<div class="mc-foot">输出头是除嵌入外最大的一块矩阵：' + V + " × " + h + "。</div>" +
+          "</div>"
+      },
+
+      sample: {
+        t: "采样器 Sampler",
+        s: "logits → 一个 token",
+        body:
+          '<div class="mc-col">' +
+            '<p class="mc-desc">把 logits 变成概率分布，再按策略抽一个 token。' +
+              term("温度 T", "logits ÷ T 再做 softmax：T 小更确定，T 大更发散") + "、" +
+              term("top-p", "按概率从高到低累加，只保留累计到 p 的候选") + " 决定输出是「稳」还是「活」。</p>" +
+            '<div class="viz-bars">' + bars + "</div>" +
+          "</div>" +
+          '<div class="mc-col">' +
+            stepList([
+              "logits ÷ 温度 T 后做 " + term("softmax", "把任意实数打分变成和为 1 的概率") + " 得概率",
+              "top-p / top-k 截断：丢掉长尾里的低概率候选",
+              "在剩余候选里按概率随机抽样，得到 1 个 token",
+              "token 拼回输入尾部，进入下一轮 decode；命中结束符则停止"
+            ]) +
+            '<div class="mc-foot">条形图为示意分布，不代表真实 logits。</div>' +
+          "</div>"
+      },
+
+      kv: {
+        t: "KV 缓存 KV Cache",
+        s: "[B, " + model.layers + ", " + kvDim + ", S]",
+        body:
+          '<div class="mc-col">' +
+            '<p class="mc-desc">注意力算出的 K/V 不丢弃，按层缓存下来，decode 时直接复用，避免每来一个新 token 就重算整段历史。</p>' +
+            '<div class="viz-mat"><span class="m">层<br>' + model.layers + "</span><span>×</span>" +
+              '<span class="m">' + (model.mla ? "latent" : "KV 头") + "<br>" + kvDim + "</span><span>×</span>" +
+              '<span class="m hi">序列<br>S</span><span>×</span><span class="m">字节<br>' + stat.bytes * 2 + "</span></div>" +
+          "</div>" +
+          '<div class="mc-col">' +
+            stepList([
+              "每层算完 K/V 就追加进缓存，形状随序列长度线性增长",
+              "当前配置每 token " + fmtBytes(stat.kvPerToken) + "，4K 上下文 " + fmtBytes(stat.kvAt4k),
+              "16 并发 × 4K ≈ " + fmtBytes(stat.kvAt4k * 16) + "，常常比权重还吃显存",
+              "PD 分离时，这块数据就是 P 池要传给 D 池的东西"
+            ]) +
+            '<div class="mc-foot">' + (model.mla ? "MLA 只缓存 latent 向量，所以比同规格 MHA 小很多。" : "GQA / MQA 通过共享 KV 头压缩这张表。") + "</div>" +
+          "</div>"
+      }
+    };
+
+    let fromRect = null;
+    let isOpen = false;
+    let stop3d = null;
+
+    function targetRect() {
+      const w = Math.min(780, window.innerWidth - 80);
+      card.style.width = w + "px";
+      card.style.height = "auto";
+      const need = Math.ceil(card.getBoundingClientRect().height);
+      const cap = Math.floor(window.innerHeight * 0.88);
+      const hh = Math.max(140, Math.min(need, cap));
+      return {
+        left: Math.round((window.innerWidth - w) / 2),
+        top: Math.round((window.innerHeight - hh) / 2),
+        width: w,
+        height: hh
+      };
+    }
+
+    function openAt(rect, key) {
+      const c = CONTENT[key];
+      if (!c) return;
+      if (stop3d) { stop3d(); stop3d = null; }
+      layer.classList.remove("closing");
+      card.classList.remove("ready");
+      card.style.transition = "none";
+      card.style.left = "-9999px";
+      card.style.top = "-9999px";
+      card.innerHTML =
+        '<button class="mc-close" id="mcClose" type="button">关闭 · ESC</button>' +
+        '<div class="mc-head"><h3 class="mc-t">' + esc(c.t) + "</h3>" +
+        '<div class="mc-s">' + esc(c.s) + "</div></div>" +
+        '<div class="mc-body">' + c.body + "</div>";
+      card.querySelector("#mcClose").addEventListener("click", close);
+
+      // 先让弹层可见，否则 display:none 时量到的高度是 0（会缩成一条线）
+      layer.classList.add("on");
+      const t = targetRect();
+
+      fromRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      card.style.width = rect.width + "px";
+      card.style.height = rect.height + "px";
+      card.style.left = rect.left + "px";
+      card.style.top = rect.top + "px";
+      layer.classList.add("on");
+
+      void card.offsetWidth;
+
+      card.style.transition = "";
+      card.style.left = t.left + "px";
+      card.style.top = t.top + "px";
+      card.style.width = t.width + "px";
+      card.style.height = t.height + "px";
+
+      isOpen = true;
+      const cv = card.querySelector("#vec3d");
+      if (cv) stop3d = initVec3d(cv);
+      setTimeout(function () { if (isOpen) card.classList.add("ready"); }, 220);
+
+      // 动画兜底：系统关闭动画导致过渡不生效时，直接落到目标尺寸
+      setTimeout(function () {
+        if (!isOpen) return;
+        if (card.getBoundingClientRect().width < t.width - 40) {
+          card.style.transition = "none";
+          card.style.left = t.left + "px";
+          card.style.top = t.top + "px";
+          card.style.width = t.width + "px";
+          card.style.height = t.height + "px";
+          card.style.transition = "";
+          card.classList.add("ready");
+        }
+      }, 620);
+    }
+
+    function close() {
+      if (!isOpen) return;
+      isOpen = false;
+      if (stop3d) { stop3d(); stop3d = null; }
+      card.classList.remove("ready");
+      layer.classList.add("closing");
+      if (fromRect) {
+        card.style.left = fromRect.left + "px";
+        card.style.top = fromRect.top + "px";
+        card.style.width = fromRect.width + "px";
+        card.style.height = fromRect.height + "px";
+      }
+      setTimeout(function () {
+        if (isOpen) return;
+        layer.classList.remove("on");
+        layer.classList.remove("closing");
+        card.style.transition = "none";
+        card.style.left = "-9999px";
+        card.style.top = "-9999px";
+      }, 380);
+    }
+
+    wrap.addEventListener("click", function (e) {
+      const g = e.target.closest ? e.target.closest("[data-exp]") : null;
+      if (!g) return;
+      openAt(g.getBoundingClientRect(), g.getAttribute("data-exp"));
+    });
+    if (bg) bg.addEventListener("click", close);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && isOpen) close();
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 渲染：单层内部
+  // ------------------------------------------------------------------
+function renderLayer(model, stat) {
+    const attnBlocks = model.mla
+      ? [
+          blk("q_a_proj", model.hidden + " → " + (model.qLora || model.heads * (model.qkNope + model.qkRope))),
+          blk("q_b_proj", (model.qLora || "—") + " → " + (model.heads * (model.qkNope + model.qkRope))),
+          blk("kv_a_proj", model.hidden + " → " + (model.kvLora + model.qkRope), "hi"),
+          blk("kv_b_proj", (model.kvLora + model.qkRope) + " → " + (model.heads * (model.qkNope + model.vDim))),
+          blk("MLA 注意力", model.heads + " 头 · KV 以 latent 形式缓存", "hi")
+        ]
+      : [
+          blk("q_proj", model.hidden + " → " + (model.heads * model.headDim)),
+          blk("k_proj", model.hidden + " → " + (model.kvHeads * model.headDim)),
+          blk("v_proj", model.hidden + " → " + (model.kvHeads * model.headDim)),
+          blk("RoPE", "θ = " + (model.ropeTheta || "1e4"), "dim"),
+          blk("注意力", model.heads + " 头共享 " + model.kvHeads + " 组 KV", "hi")
+        ];
+
+    const ffnBlocks = model.isMoe
+      ? [
+          blk("路由 router", "hidden → " + model.numExperts + " · top-" + model.topk),
+          blk("共享专家", model.sharedExperts ? model.sharedExperts + " × " + model.moeInter : "无"),
+          blk("路由专家", "取 " + model.topk + " / " + model.numExperts + "，中间维 " + model.moeInter, "hi")
+        ]
+      : [
+          blk("gate_proj", model.hidden + " → " + model.inter),
+          blk("up_proj", model.hidden + " → " + model.inter),
+          blk("SiLU ⊙ 乘法", "门控融合"),
+          blk("down_proj", model.inter + " → " + model.hidden, "hi")
+        ];
+
+    const html =
+      '<div class="pipe">' +
+        blk("RMSNorm", "hidden " + model.hidden) + '<span class="sep"></span>' +
+        attnBlocks.join('<span class="sep"></span>') + '<span class="sep"></span>' +
+        blk("o_proj", (model.heads * (model.mla ? model.vDim : model.headDim)) + " → " + model.hidden) +
+        '<span class="sep"></span>' + blk("⊕ 残差", "x + attn(x)", "dim") +
+      "</div>" +
+      '<div class="subhead">前馈网络 · ' + (model.isMoe ? "MoE" : "稠密 MLP") + "</div>" +
+      '<div class="pipe">' +
+        blk("RMSNorm", "hidden " + model.hidden) + '<span class="sep"></span>' +
+        ffnBlocks.join('<span class="sep"></span>') +
+        '<span class="sep"></span>' + blk("⊕ 残差", "x + ffn(x)", "dim") +
+      "</div>";
+
+    return section("03", "单层内部结构", "注意力 " + (model.mla ? "MLA" : "GQA/MHA") + " · FFN " + (model.isMoe ? "MoE" : "MLP"), html);
+  }
+
+  function blk(title, sub, cls, detail) {
+    return '<div class="blk ' + (cls || "") + '" data-zt="' + esc(title) + '"' +
+      (sub ? ' data-zs="' + esc(sub) + '"' : "") +
+      ' data-zd="' + attrRich(detail || (sub ? "本模块的输入 / 输出维度：" + sub + "。" : "")) + '">' +
+      '<div class="t">' + esc(title) + "</div>" +
+      (sub ? '<div class="s">' + esc(sub) + "</div>" : "") + "</div>";
+  }
+
+  // ------------------------------------------------------------------
+  // 渲染：注意力映射
+  // ------------------------------------------------------------------
+  function renderAttention(model) {
+    if (model.mla) {
+      const latent = model.kvLora + model.qkRope;
+      const mhaKv = 2 * model.heads * (model.qkNope + model.vDim);
+      const saving = Math.round((1 - latent / mhaKv) * 100);
+      const html =
+        '<p style="margin:0 0 12px;color:var(--ink-2)">MLA（Multi-head Latent Attention）不做完整 KV 缓存，而是把每个 token 的 KV 压成一个 latent 向量再在推理时展开，因此缓存体积极小。</p>' +
+        '<div class="pipe">' +
+          blk("token h", model.hidden) + '<span class="sep"></span>' +
+          blk("kv_a_proj", "→ " + latent + "（latent + rope 分量）", "hi") + '<span class="sep"></span>' +
+          blk("KV cache", "仅存 " + latent + " 维 / 层 / token", "hi") + '<span class="sep"></span>' +
+          blk("kv_b_proj", "→ " + (model.heads * (model.qkNope + model.vDim)) + "（按需展开）") +
+        "</div>" +
+        '<div class="legend">' +
+          "<div>每个 token 的 KV 缓存：" + latent + " 维 × " + model.layers + " 层</div>" +
+          "<div>对比同规格 MHA（" + model.heads + " 头 × " + (model.qkNope + model.vDim) + " 维 × 2）：约省 " +
+            saving + "% 的 KV 显存</div>" +
+        "</div>";
+      return section("04", "注意力与 KV 缓存", "MLA", html);
+    }
+
+    const groupSize = Math.max(1, Math.round(model.heads / model.kvHeads));
+    const maxCols = Math.min(model.kvHeads, 16);
+    const palette = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)"];
+    let cols = "";
+    for (let g = 0; g < maxCols; g++) {
+      let chips = "";
+      for (let j = 0; j < groupSize; j++) {
+        const color = palette[g % palette.length];
+        chips += '<span class="chip" style="background:' + color + ";border-color:" + color + '"></span>';
+      }
+      cols += '<div class="kvcol"><div class="qlabel" style="color:' + palette[g % palette.length] + '">KV ' + g + "</div>" +
+        '<div class="qchips">' + chips + "</div></div>";
+    }
+    if (model.kvHeads > maxCols) cols += '<div class="kvcol"><div class="qlabel">…</div></div>';
+
+    const mode = model.kvHeads === model.heads ? "MHA（每个 Q 头独占一组 KV）"
+      : model.kvHeads === 1 ? "MQA（所有 Q 头共享 1 组 KV）"
+      : "GQA（每 " + groupSize + " 个 Q 头共享 1 组 KV）";
+
+    const html =
+      '<p style="margin:0 0 14px;color:var(--ink-2)">' + esc(mode) + "：总共 " + model.heads +
+        " 个查询头，只有 " + model.kvHeads + " 组 KV 头，每组 " + groupSize + " 个 Q 头复用同一份 KV 缓存。</p>" +
+      '<div class="headgrid">' + cols + "</div>" +
+      '<div class="legend">' +
+        "<div>同一颜色 = 同一个 KV 组（同列 Q 头共享一份 KV 缓存）</div>" +
+        "<div>KV 缓存 / token = " + model.layers + " 层 × " + model.kvHeads + " × " + model.headDim + " × 2(K,V) × " +
+          (dtypeBytes(model.dtype, model.quantBits) * 8) + "bit</div>" +
+      "</div>";
+    return section("04", "注意力与 KV 缓存", mode.split("（")[0], html);
+  }
+
+  // ------------------------------------------------------------------
+  // 渲染：参数量与显存
+  // ------------------------------------------------------------------
+  function renderMemory(model, stat) {
+    const rows = [
+      ["词嵌入", stat.embed],
+      ["注意力（全部层）", stat.attnTotal],
+      ["FFN（稠密层 × " + stat.denseLayers + "）", stat.denseLayers * stat.mlpDense],
+      ["FFN（MoE 层 × " + stat.moeLayers + "）", stat.moeLayers * stat.mlpMoe],
+      ["输出头" + (model.tie ? "（共享）" : ""), stat.lmHead]
+    ].filter(function (r) { return r[1] > 0; });
+
+    const paramTable =
+      '<table class="tbl"><thead><tr><th>组成部分</th><th style="text-align:right">参数量</th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        return "<tr><td>" + esc(r[0]) + '</td><td class="num">' + fmtCount(r[1]) + "</td></tr>";
+      }).join("") +
+      '<tr class="total"><td>合计 ≈</td><td class="num">' + fmtCount(stat.total) + "</td></tr></tbody></table>";
+
+    const memRows = [
+      ["单 token KV", fmtBytes(stat.kvPerToken)],
+      ["4K 上下文 KV", fmtBytes(stat.kvAt4k)],
+      [model.maxPos ? fmtCount(model.maxPos) + " 上下文 KV" : "最大上下文 KV", fmtBytes(stat.kvAtMax)],
+      ["权重显存（" + model.dtype + "）", fmtBytes(stat.weightBytes)],
+      ["16 并发 × 4K KV", fmtBytes(stat.kvAt4k * 16)]
+    ];
+
+    const memTable =
+      '<table class="tbl" style="margin-top:20px"><thead><tr><th>显存估算</th><th style="text-align:right">大小</th></tr></thead><tbody>' +
+      memRows.map(function (r) {
+        return "<tr><td>" + esc(r[0]) + '</td><td class="num">' + esc(r[1]) + "</td></tr>";
+      }).join("") + "</tbody></table>";
+
+    return section("05", "参数量与显存估算", "按配置公式推算，非精确值",
+      paramTable + memTable +
+      '<div class="hint" style="font-family:var(--mono);font-size:11px;color:var(--ink-3);margin-top:10px">' +
+      "参数量为结构推算值（含 gated MLP 的 gate/up/down 三个矩阵）；实际值以权重文件为准。</div>");
+  }
+
+  // ------------------------------------------------------------------
+  // 渲染：部署资源估算（不同量化下的显存与卡数）
+  // ------------------------------------------------------------------
+  function renderDeploy(model, stat) {
+    const devices = [32, 48, 64, 80, 96, 128];
+    const bandwidths = [800, 1200, 1600, 2000, 3350];
+
+    const html =
+      '<div class="deploy-ctl">' +
+        '<label class="mini">单卡显存<select id="depMem">' +
+          devices.map(function (d) {
+            return '<option value="' + d + '"' + (d === 64 ? " selected" : "") + ">" + d + " GB</option>";
+          }).join("") +
+        "</select></label>" +
+        '<label class="mini">显存带宽<select id="depBw">' +
+          bandwidths.map(function (b) {
+            const label = b < 1000 ? b + " GB/s" : (b / 1000).toFixed(b === 3350 ? 2 : 1) + " TB/s";
+            return '<option value="' + b + '"' + (b === 1600 ? " selected" : "") + ">" + label + "</option>";
+          }).join("") +
+        "</select></label>" +
+        '<label class="mini">并发请求<input type="number" id="depConc" value="4" min="1" max="64" /></label>' +
+      "</div>" +
+      '<div id="deployOut"></div>' +
+      '<p class="runner-note">权重显存 = 参数量 × 每参数字节；KV 显存按“单请求最大上下文 × 并发数”计算；' +
+      "卡数按单卡可用 85% 显存估算（留出激活、通信缓冲与碎片）。解码速度上限 = 可用带宽 ÷ 每 token 需读取的权重字节，是理想值，实际受 batch 与算子效率影响。</p>";
+
+    return section("06", "部署资源估算", "量化 → 显存 → 卡数 → 速度上限", html);
+  }
+
+  function bindDeploy(model, stat) {
+    const out = document.getElementById("deployOut");
+    const memSel = document.getElementById("depMem");
+    const bwSel = document.getElementById("depBw");
+    const concInput = document.getElementById("depConc");
+    if (!out || !memSel || !bwSel || !concInput) return;
+
+    function renderTable() {
+      const deviceGb = Number(memSel.value);
+      const bandwidth = Number(bwSel.value);
+      const conc = Math.max(1, Number(concInput.value) || 1);
+      const usable = deviceGb * 1024 * 1024 * 1024 * 0.85;
+
+      const precisions = [
+        ["FP32", 4, "不量化"],
+        ["FP16 / BF16", 2, "默认精度"],
+        ["FP8 / INT8", 1, "W8A8"],
+        ["INT4", 0.5, "AWQ / GPTQ"]
+      ];
+
+      const rows = precisions.map(function (p) {
+        const weightBytes = stat.total * p[1];
+        const cards = Math.max(1, Math.ceil(weightBytes / usable));
+        const perCard = weightBytes / cards;
+        const kvOne = (stat.kvPerToken / stat.bytes) * p[1] * (model.maxPos || 0);
+        const kvAll = kvOne * conc;
+        const speed = (cards * bandwidth * 1e9) / (stat.active * p[1]);
+        const fits = weightBytes <= usable ? "单卡可装" : cards + " 卡";
+        return "<tr><td>" + esc(p[0]) + '<span class="en2">' + esc(p[2]) + "</span></td>" +
+          '<td class="num">' + p[1] * 8 + " bit</td>" +
+          '<td class="num">' + fmtBytes(weightBytes) + "</td>" +
+          '<td class="num' + (weightBytes > usable ? " warn" : "") + '">' + esc(fits) + "</td>" +
+          '<td class="num">' + fmtBytes(perCard) + "</td>" +
+          '<td class="num">' + fmtBytes(kvAll) + "</td>" +
+          '<td class="num">' + Math.round(speed) + " tok/s</td></tr>";
+      }).join("");
+
+      const kvPerReq = stat.kvPerToken * (model.maxPos || 1);
+      const summary =
+        '<div class="deploy-sum">' +
+          "<div>激活参数 / token<b>" + fmtCount(stat.active) + "</b></div>" +
+          "<div>每 token 计算量<b>" + fmtCount(stat.active * 2) + " FLOPs</b></div>" +
+          "<div>每 token 读取权重<b>" + fmtBytes(stat.active * stat.bytes) + "</b></div>" +
+          "<div>单请求满上下文 KV<b>" + fmtBytes(kvPerReq) + "</b></div>" +
+          "<div>单卡可用显存<b>" + fmtBytes(usable) + "</b></div>" +
+        "</div>";
+
+      out.innerHTML = summary +
+        '<table class="tbl"><thead><tr>' +
+          "<th>量化精度</th><th style='text-align:right'>位宽</th><th style='text-align:right'>权重显存</th>" +
+          "<th style='text-align:right'>显存占用</th><th style='text-align:right'>每卡权重</th>" +
+          "<th style='text-align:right'>KV（" + conc + " 并发 · 满上下文）</th>" +
+          "<th style='text-align:right'>解码上限</th>" +
+        "</tr></thead><tbody>" + rows + "</tbody></table>";
+    }
+
+    [memSel, bwSel].forEach(function (el) {
+      el.addEventListener("change", renderTable);
+    });
+    concInput.addEventListener("input", renderTable);
+    concInput.addEventListener("change", renderTable);
+    renderTable();
+  }
+
+  // ------------------------------------------------------------------
+  // 渲染：MoE
+  // ------------------------------------------------------------------
+  function renderMoe(model) {
+    if (!model.isMoe) return "";
+    const shown = Math.min(model.numExperts, 160);
+    let ticks = "";
+    for (let i = 0; i < shown; i++) {
+      ticks += '<span class="tick' + (i < model.topk ? " on" : "") + '"></span>';
+    }
+
+    const html =
+      '<div class="kv">' +
+        '<div>路由专家<b>' + model.numExperts + "</b></div>" +
+        '<div>每次激活<b>top-' + model.topk + "</b></div>" +
+        '<div>共享专家<b>' + model.sharedExperts + "</b></div>" +
+        '<div>专家中间维<b>' + model.moeInter + "</b></div>" +
+        '<div>稠密前缀层<b>' + model.densePrefix + "</b></div>" +
+      "</div>" +
+      '<div class="ticks">' + ticks + "</div>" +
+      '<p style="margin:0;color:var(--ink-2);font-size:13px">每个 token 只走 ' + model.topk + " / " + model.numExperts +
+        " 个路由专家（红块），其余专家不参与计算 —— 这就是总参数 " + fmtCount(model.numExperts * 3 * model.hidden * model.moeInter) +
+        " 量级、但单 token 计算量远小于同等稠密模型的原因。</p>";
+
+    return section("07", "MoE 专家路由", "总参数大 · 激活参数小", html);
+  }
+
+  // ------------------------------------------------------------------
+  // 渲染：权重模块清单（来自 index 文件）
+  // ------------------------------------------------------------------
+  function renderIndex(indexInfo) {
+    if (!indexInfo) return "";
+    const rows = indexInfo.modules.map(function (m) {
+      return "<tr><td>" + esc(m.pattern) + '</td><td class="num">' + m.count + "</td></tr>";
+    }).join("");
+
+    const html =
+      '<div class="kv" style="margin-bottom:14px">' +
+        "<div>权重分片<b>" + indexInfo.shards + "</b></div>" +
+        "<div>张量条目<b>" + indexInfo.tensors + "</b></div>" +
+        "<div>检测层数<b>" + indexInfo.layers + "</b></div>" +
+        (indexInfo.quantized ? "<div>量化权重<b>是</b></div>" : "") +
+      "</div>" +
+      '<table class="tbl"><thead><tr><th>模块（层号已归一）</th><th style="text-align:right">出现次数</th></tr></thead><tbody>' +
+      rows + "</tbody></table>";
+
+    return section("08", "权重模块清单", "来自 safetensors index",
+      html + '<div class="hint" style="font-family:var(--mono);font-size:11px;color:var(--ink-3);margin-top:10px">' +
+      "这项直接来自权重文件的张量名，能反映真实的模块命名与层数，可用来校验 config 是否与权重对得上。</div>");
+  }
+
+  // ------------------------------------------------------------------
+  // 渲染：原始配置
+  // ------------------------------------------------------------------
+  function renderRaw(raw) {
+    return section("09", "原始配置", "config.json",
+      '<details class="raw"><summary>展开查看完整 JSON</summary><pre>' +
+      esc(JSON.stringify(raw, null, 2)) + "</pre></details>");
+  }
+
+  function section(num, title, meta, body) {
+    return '<section class="panel reveal">' +
+      '<div class="sec-head"><span class="num">' + num + "</span><h2>" + esc(title) + "</h2>" +
+      (meta ? '<span class="meta">' + esc(meta) + "</span>" : "") + "</div>" + body + "</section>";
+  }
+
+  // ------------------------------------------------------------------
+  // 主渲染
+  // ------------------------------------------------------------------
+  function render(rawConfig, indexInfo, sourceName) {
+    hideError();
+    let model;
+    try {
+      model = extract(rawConfig);
+    } catch (err) {
+      showError(err.message);
+      return;
+    }
+    if (sourceName) model.name = sourceName;
+
+    const stat = computeNumbers(model);
+    renderAside(model, stat);
+
+    activeRun.cancel = true;
+
+    els.body.innerHTML =
+      renderOverview(model, stat) +
+      renderInference(model, stat) +
+      renderLayer(model, stat) +
+      renderAttention(model) +
+      renderMemory(model, stat) +
+      renderDeploy(model, stat) +
+      renderMoe(model) +
+      renderIndex(indexInfo) +
+      renderRaw(rawConfig);
+
+    els.app.hidden = false;
+    Array.prototype.forEach.call(els.body.querySelectorAll(".panel"), function (el, i) {
+      el.style.animationDelay = (i * 55) + "ms";
+    });
+    els.stamp.textContent = "渲染于 " + new Date().toLocaleTimeString("zh-CN");
+    bindRunner(model, stat);
+    bindOverview(model, stat);
+    bindDeploy(model, stat);
+    els.app.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // ------------------------------------------------------------------
+  // 点击放大：任何带 data-zt 的元素都在弹层里放大阅读
+  // ------------------------------------------------------------------
+  function bindZoom() {
+    const layer = document.getElementById("zoomLayer");
+    const body = document.getElementById("zoomBody");
+    const close = document.getElementById("zoomClose");
+    if (!layer || !body || !close) return;
+
+    function hide() { layer.hidden = true; }
+
+    document.addEventListener("click", function (e) {
+      const src = e.target.closest ? e.target.closest("[data-zt]") : null;
+      if (!src) return;
+      body.innerHTML =
+        '<h3 class="zt">' + esc(src.getAttribute("data-zt")) + "</h3>" +
+        (src.getAttribute("data-zs") ? '<div class="zs">' + esc(src.getAttribute("data-zs")) + "</div>" : "") +
+        (src.getAttribute("data-zd") ? '<div class="zd">' + src.getAttribute("data-zd") + "</div>" : "") +
+        '<div class="zfoot">点击空白处或按 ESC 关闭 · 数值由当前 config 推算</div>';
+      layer.hidden = false;
+    });
+    layer.addEventListener("click", function (e) { if (e.target === layer) hide(); });
+    close.addEventListener("click", hide);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !layer.hidden) hide();
+    });
+  }
+
+  function showError(message) {
+    els.error.hidden = false;
+    els.error.innerHTML = "无法解析：<code>" + esc(message) + "</code>";
+  }
+
+  function hideError() { els.error.hidden = true; }
+
+  // ------------------------------------------------------------------
+  // 文件读取
+  // ------------------------------------------------------------------
+  function readAsText(file) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result)); };
+      reader.onerror = function () { reject(new Error("读取文件失败：" + file.name)); };
+      reader.readAsText(file, "utf-8");
+    });
+  }
+
+  async function walkEntry(entry, bucket) {
+    if (entry.isFile) {
+      const file = await new Promise(function (res, rej) { entry.file(res, rej); });
+      bucket.push(file);
+      return;
+    }
+    if (entry.isDirectory) {
+      const reader = entry.createReader();
+      let batch = await new Promise(function (res) { reader.readEntries(res); });
+      while (batch.length) {
+        for (const item of batch) await walkEntry(item, bucket);
+        batch = await new Promise(function (res) { reader.readEntries(res); });
+      }
+    }
+  }
+
+  async function filesFromDrop(dataTransfer) {
+    const bucket = [];
+    const items = Array.prototype.slice.call(dataTransfer.items || []);
+    if (!items.length) return Array.prototype.slice.call(dataTransfer.files || []);
+    for (const item of items) {
+      const entry = item.webkitGetAsEntry && item.webkitGetAsEntry();
+      if (entry) await walkEntry(entry, bucket);
+      else {
+        const file = item.getAsFile && item.getAsFile();
+        if (file) bucket.push(file);
+      }
+    }
+    return bucket;
+  }
+
+  async function handleFiles(files) {
+    const jsonFiles = files.filter(function (f) { return /\.json$/i.test(f.name); });
+    if (!jsonFiles.length) {
+      showError("没有找到 .json 文件，请拖入 config.json 或整个模型目录");
+      return;
+    }
+
+    jsonFiles.sort(function (a, b) {
+      return (a.webkitRelativePath || a.name).length - (b.webkitRelativePath || b.name).length;
+    });
+
+    const configFile =
+      jsonFiles.find(function (f) { return f.name.toLowerCase() === "config.json"; }) ||
+      jsonFiles.find(function (f) { return /config\.json$/i.test(f.name); });
+
+    if (!configFile) {
+      showError("目录里没有找到 config.json");
+      return;
+    }
+
+    let rawConfig;
+    try {
+      const text = await readAsText(configFile);
+      rawConfig = JSON.parse(text);
+    } catch (err) {
+      showError("config.json 不是合法 JSON：" + err.message);
+      return;
+    }
+
+    const indexFile = jsonFiles.find(function (f) {
+      return /(model\.safetensors\.index\.json|pytorch_model\.bin\.index\.json)$/i.test(f.name);
+    });
+
+    let indexInfo = null;
+    if (indexFile) {
+      try {
+        const parsed = JSON.parse(await readAsText(indexFile));
+        indexInfo = summarizeIndex(parsed);
+      } catch (err) {
+        indexInfo = null;
+      }
+    }
+
+    const dirName = configFile.webkitRelativePath
+      ? configFile.webkitRelativePath.split("/")[0]
+      : (rawConfig.model_type || rawConfig.architectures || "模型");
+
+    render(rawConfig, indexInfo, dirName);
+  }
+
+  // 从 weight_map 提炼模块清单
+  function summarizeIndex(index) {
+    const map = index.weight_map || {};
+    const keys = Object.keys(map);
+    if (!keys.length) return null;
+
+    const layerIds = new Set();
+    const counts = new Map();
+
+    keys.forEach(function (key) {
+      const match = key.match(/\.layers\.(\d+)\./);
+      if (match) layerIds.add(Number(match[1]));
+      const normalized = key
+        .replace(/\.layers\.\d+\./, ".layers.*.")
+        .replace(/experts\.\d+\./, "experts.*.")
+        .replace(/\.weight(_scale|_scale_inv)?$/, ".weight")
+        .replace(/\.(qweight|qzeros|scales|g_idx)$/, ".$1");
+      counts.set(normalized, (counts.get(normalized) || 0) + 1);
+    });
+
+    const modules = Array.from(counts.entries())
+      .map(function (pair) { return { pattern: pair[0], count: pair[1] }; })
+      .sort(function (a, b) { return b.count - a.count || a.pattern.localeCompare(b.pattern); })
+      .slice(0, 40);
+
+    return {
+      shards: index.weight_map ? new Set(Object.values(map)).size : 0,
+      tensors: keys.length,
+      layers: layerIds.size ? Math.max.apply(null, Array.from(layerIds)) + 1 : 0,
+      quantized: keys.some(function (k) { return /qweight|scales|weight_scale/.test(k); }),
+      modules: modules
+    };
+  }
+
+  // ------------------------------------------------------------------
+  // 事件绑定
+  // ------------------------------------------------------------------
+  document.getElementById("pickFile").addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    els.fileInput.click();
+  });
+  document.getElementById("pickDir").addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    els.dirInput.click();
+  });
+
+  els.fileInput.addEventListener("change", function () {
+    if (els.fileInput.files.length) handleFiles(Array.prototype.slice.call(els.fileInput.files));
+  });
+  els.dirInput.addEventListener("change", function () {
+    if (els.dirInput.files.length) handleFiles(Array.prototype.slice.call(els.dirInput.files));
+  });
+
+  ["dragenter", "dragover"].forEach(function (type) {
+    els.drop.addEventListener(type, function (e) {
+      e.preventDefault();
+      els.drop.classList.add("hot");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (type) {
+    els.drop.addEventListener(type, function (e) {
+      e.preventDefault();
+      if (type === "dragleave" && e.relatedTarget) return;
+      els.drop.classList.remove("hot");
+    });
+  });
+  els.drop.addEventListener("drop", async function (e) {
+    e.preventDefault();
+    const files = await filesFromDrop(e.dataTransfer);
+    if (files.length) handleFiles(files);
+  });
+  // 阻止浏览器在页面其他位置直接打开被拖入的文件
+  window.addEventListener("drop", function (e) { e.preventDefault(); });
+  window.addEventListener("dragover", function (e) { e.preventDefault(); });
+
+  bindZoom();
+})();
+</script>
+</body>
+</html>
