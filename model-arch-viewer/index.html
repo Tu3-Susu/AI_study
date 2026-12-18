@@ -183,7 +183,7 @@
   .spd button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
   .stage {
-    position: relative; margin-top: 16px; height: 424px; overflow: hidden;
+    position: relative; margin-top: 16px; height: 540px; overflow: hidden;
     border: 1px solid var(--line);
     background: linear-gradient(rgba(255, 255, 255, .7), rgba(255, 255, 255, .7)),
       radial-gradient(640px 320px at 50% 0%, rgba(193, 68, 14, .07), transparent 70%);
@@ -239,7 +239,7 @@
   .emb-vec i.on { background: var(--accent); }
 
   .layer-wrap { display: grid; grid-template-columns: 210px 1fr; gap: 22px; align-items: center; }
-  .stack { position: relative; height: 200px; }
+  .stack { position: relative; height: 156px; }
   .stack i.pl {
     position: absolute; left: 10px; width: 156px; height: 34px;
     border: 1px solid rgba(193, 68, 14, .5); background: rgba(193, 68, 14, .07);
@@ -267,6 +267,28 @@
   .logit .bar { width: 100%; height: 4px; background: var(--teal); transition: height .45s cubic-bezier(.22, .75, .2, 1), background .2s ease; }
   .logit.on .bar { background: var(--accent); }
   .logit.on { color: var(--accent); }
+
+  /* 注意力矩阵 */
+  .heat { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; width: 88px; flex: 0 0 auto; }
+  .heat i { display: block; height: 11px; background: rgba(22, 84, 78, .10); transition: background .16s ease; }
+  .heat i.on { background: rgba(193, 68, 14, .45); }
+  .heat i.max { background: var(--accent); }
+
+  /* 当前序列：Q 的来源 / K V 的来源 */
+  .tstrip { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 30px; }
+  .tstrip .hchip {
+    padding: 4px 9px; border: 1px solid var(--line); background: #fff;
+    font-family: var(--mono); font-size: 12px; color: var(--ink-2); transition: all .18s ease;
+  }
+  .tstrip .hchip.cur { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px rgba(193, 68, 14, .12); }
+  .tstrip .hchip.attn { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .tstrip .hchip.vsrc { border-color: var(--teal); color: var(--teal); border-style: dashed; }
+  .tstrip .tag { font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
+
+  .lgroup { border-left: 2px solid var(--line); padding-left: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .lgroup.attn { border-left-color: var(--accent); }
+  .lgroup.ffn { border-left-color: var(--teal); }
+  .lgroup .gt { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; color: var(--ink-3); text-transform: uppercase; }
 
   /* ---------- 横向架构图 / 平滑展开 ---------- */
   .archwrap { margin-top: 4px; }
@@ -632,6 +654,8 @@
 
   /* ---------- 点击放大 ---------- */
   [data-zt] { cursor: zoom-in; }
+  .blk { cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+  .blk:hover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); transform: translateY(-1px); }
   .zoom-layer {
     position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center;
     padding: 26px; background: rgba(23, 21, 18, .5);
@@ -1129,6 +1153,7 @@
           '<button class="ghost" id="runPause" type="button">暂停</button>' +
           '<button class="ghost" id="runReset" type="button">重置</button>' +
           '<div class="spd" id="spdBox">' +
+            '<button type="button" data-spd="0.25">0.25×</button>' +
             '<button type="button" data-spd="0.5">0.5×</button>' +
             '<button type="button" data-spd="1" class="on">1×</button>' +
             '<button type="button" data-spd="2">2×</button>' +
@@ -1181,28 +1206,45 @@
           "</div>" +
 
           '<div class="scene" id="scBlock">' +
-            '<div class="run-label">③ 解码层循环：注意力 + 前馈，一层层往下走</div>' +
+            '<div class="run-label">③ 解码层：注意力子层 + 前馈子层（Q 来自当前 token，K/V 来自全部 token）</div>' +
+            '<div class="tstrip" id="tStrip"></div>' +
             '<div class="layer-wrap">' +
               "<div>" +
                 '<div class="stack" id="stStack"></div>' +
                 '<div class="shape-tag" id="layerNo" style="text-align:center">等待</div>' +
               "</div>" +
               '<div class="lpipe">' +
-                '<div class="lrow2">' +
-                  '<span class="lbox2" data-g="0">RMSNorm</span><span class="larr2">→</span>' +
-                  '<span class="lbox2" data-g="1">Q / K / V 投影<span class="sh">Wq Wk Wv</span></span><span class="larr2">→</span>' +
-                  '<span class="lbox2" data-g="2">注意力打分<span class="sh">softmax(QKᵀ/√d)·V</span></span><span class="larr2">→</span>' +
-                  '<span class="lbox2" data-g="3">o_proj</span><span class="larr2">→</span>' +
-                  '<span class="lbox2" data-g="4">⊕ 残差</span>' +
+                '<div class="lgroup attn"><span class="gt">注意力子层 · Attention</span>' +
+                  '<div class="lrow2">' +
+                    '<span class="lbox2" data-g="0">RMSNorm</span><span class="larr2">→</span>' +
+                    '<span class="lbox2" data-g="1">Q ← 当前 token<span class="sh">[1,' + model.hidden + "] → [1," + (model.heads * model.headDim) + "]</span></span>" +
+                    '<span class="larr2">→</span>' +
+                    '<span class="lbox2" data-g="2">K / V ← 全部 token<span class="sh">[S,' + model.hidden + "] → [S," +
+                      (model.mla ? model.kvLora : model.kvHeads * model.headDim) + "]</span></span>" +
+                    '<span class="larr2">→</span>' +
+                    '<span class="lbox2" data-g="3">写 KV 缓存</span>' +
+                  "</div>" +
+                  '<div class="lrow2">' +
+                    '<span class="lbox2" data-g="4">Q · Kᵀ<span class="sh">[1,S] 对每个历史 token 打分</span></span><span class="larr2">→</span>' +
+                    '<span class="lbox2" data-g="5">softmax</span><span class="larr2">→</span>' +
+                    '<span class="lbox2" data-g="6">权重 × V 求和<span class="sh">V 来自这些 token</span></span><span class="larr2">→</span>' +
+                    '<span class="lbox2" data-g="7">o_proj</span><span class="larr2">→</span>' +
+                    '<span class="lbox2" data-g="8">⊕ 残差</span>' +
+                  "</div>" +
                 "</div>" +
-                '<div class="lrow2">' +
-                  '<span class="lbox2" data-g="5">RMSNorm</span><span class="larr2">→</span>' +
-                  '<span class="lbox2" data-g="6">FFN 升维 → 激活 → 降维<span class="sh">' +
-                    (model.isMoe ? "MoE top-" + model.topk + " / " + model.numExperts : "中间维 " + model.inter) +
-                  '</span></span><span class="larr2">→</span>' +
-                  '<span class="lbox2" data-g="7">⊕ 残差</span>' +
+                '<div class="lgroup ffn"><span class="gt">前馈子层 · FFN</span>' +
+                  '<div class="lrow2">' +
+                    '<span class="lbox2" data-g="9">RMSNorm</span><span class="larr2">→</span>' +
+                    '<span class="lbox2" data-g="10">gate/up 升维 → 激活<span class="sh">中间维 ' +
+                      (model.isMoe ? model.moeInter : model.inter) + "</span></span>" +
+                    '<span class="larr2">→</span>' +
+                    '<span class="lbox2" data-g="11">down 降维 + ⊕ 残差</span>' +
+                  "</div>" +
                 "</div>" +
-                '<div class="shape-tag" id="kvTag">K/V → 写入 KV 缓存</div>' +
+                '<div class="lrow2" style="align-items:center;gap:12px">' +
+                  '<div class="heat" id="heatGrid"></div>' +
+                  '<div class="shape-tag" id="attnTag" style="flex:1">注意力矩阵：每行 = 当前 token 对历史 token 的打分</div>' +
+                "</div>" +
               "</div>" +
             "</div>" +
           "</div>" +
@@ -1236,19 +1278,19 @@
       sent: $("#stSent"), chips: $("#stChips"), ids: $("#stIds"),
       embGrid: $("#embGrid"), embVec: $("#embVec"), embId: $("#embId"), embShape: $("#embShape"),
       stack: $("#stStack"), layerNo: $("#layerNo"),
+      heat: $("#heatGrid"), attnTag: $("#attnTag"), tStrip: $("#tStrip"),
       logits: $("#logitRow"),
       out: $("#stOut"), hint: $("#runHint"),
       modeDesc: $("#modeDesc"), mix: $("#modeMix"), sep: $("#modeSep"),
       scenes: root.querySelectorAll(".scene"),
-      inner: root.querySelectorAll(".lbox2"),
-      kvTag: $("#kvTag")
+      inner: root.querySelectorAll(".lbox2")
     };
     if (!ui.start) return;
 
     // 立体层片 / 嵌入表 / 向量条 / logits 骨架
     let stackHtml = "";
     for (let i = 0; i < 5; i++) {
-      stackHtml += '<i class="pl" style="top:' + (148 - i * 27) + 'px"></i>';
+      stackHtml += '<i class="pl" style="top:' + (112 - i * 22) + 'px"></i>';
     }
     ui.stack.innerHTML = stackHtml;
 
@@ -1260,6 +1302,10 @@
     for (let i = 0; i < 12; i++) vecHtml += "<i></i>";
     ui.embVec.innerHTML = vecHtml;
 
+    let heatHtml = "";
+    for (let i = 0; i < 20; i++) heatHtml += "<i></i>";
+    ui.heat.innerHTML = heatHtml;
+
     const CANDS = ["显存", "浪费", "内存", "不足", "原因", "占用", "空间", "的"];
     const PROBS = [0.56, 0.19, 0.09, 0.055, 0.04, 0.025, 0.018, 0.012];
     ui.logits.innerHTML = CANDS.map(function (c) {
@@ -1268,12 +1314,23 @@
 
     let speed = 1;
     let running = false;
+    let paused = false;
+    let resumeFn = null;
+    let lastPh = null;
+    let seq = [];
     let guard = { cancel: true };
     let kvBytes = 0;
     let mode = "mix";
 
+    const waitResume = function () {
+      if (!paused) return Promise.resolve();
+      return new Promise(function (r) { resumeFn = r; });
+    };
     const sleep = function (ms) {
-      return new Promise(function (r) { setTimeout(r, Math.max(4, Math.round(ms / speed))); });
+      const t = Math.max(4, Math.round(ms / speed));
+      return waitResume()
+        .then(function () { return new Promise(function (r) { setTimeout(r, t); }); })
+        .then(waitResume);
     };
     const scene = function (id) {
       Array.prototype.forEach.call(ui.scenes, function (s) {
@@ -1323,7 +1380,7 @@
       for (let i = 0; i < ui.sent.children.length; i++) {
         if (guard.cancel) return false;
         ui.sent.children[i].classList.add("lit");
-        await sleep(34);
+        await sleep(80);
       }
       const chips = toks.map(function (t) {
         const d = document.createElement("span");
@@ -1343,9 +1400,9 @@
         if (guard.cancel) return false;
         chips[i].classList.add("on");
         ids[i].classList.add("on");
-        await sleep(120);
+        await sleep(280);
       }
-      await sleep(150);
+      await sleep(240);
       return true;
     }
 
@@ -1362,40 +1419,92 @@
       for (let i = 0; i < 12; i++) {
         if (guard.cancel) return false;
         cells[row * 12 + i].classList.add("hot");
-        await sleep(36);
+        await sleep(80);
       }
       for (let i = 0; i < vcells.length; i++) {
         if (guard.cancel) return false;
         vcells[i].classList.add("on");
-        await sleep(26);
+        await sleep(60);
       }
-      await sleep(140);
+      await sleep(240);
       return true;
     }
 
     async function animLayers(label, count) {
       scene("scBlock");
       const plates = ui.stack.children;
+      const heat = ui.heat.children;
       Array.prototype.forEach.call(plates, function (p) { p.classList.remove("lit"); });
       Array.prototype.forEach.call(ui.inner, function (b) { b.classList.remove("on"); });
+      Array.prototype.forEach.call(heat, function (h) { h.classList.remove("on"); h.classList.remove("max"); });
+      paintStrip();
+
       for (let L = 1; L <= count; L++) {
         if (guard.cancel) return false;
         plates[(L - 1) % 5].classList.add("lit");
         ui.layerNo.textContent = label + " · 第 " + L + " / " + model.layers + " 层";
-        for (let g = 0; g < 8; g++) {
+
+        for (let g = 0; g < 12; g++) {
           if (guard.cancel) return false;
           Array.prototype.forEach.call(ui.inner, function (b) {
             if (Number(b.getAttribute("data-g")) === g) b.classList.add("on");
           });
-          if (g === 2) {
-            ui.kvTag.textContent = "K/V → 写入 KV 缓存（每 token " + fmtBytes(stat.kvPerToken) + "）";
+
+          const chips = ui.tStrip.querySelectorAll(".hchip");
+          const cur = chips[chips.length - 1];
+
+          if (g === 1) {
+            ui.attnTag.textContent = "Q 只由当前 token「" + (cur ? cur.textContent : "当前") + "」算出：[1, " +
+              model.hidden + "] → [1, " + (model.heads * model.headDim) + "]";
+          } else if (g === 2) {
+            ui.attnTag.textContent = "K / V 由这 " + chips.length +
+              " 个 token 的输入算出，全部写进 KV 缓存；V 就是稍后要被加权求和的值";
+          } else if (g === 3) {
+            ui.attnTag.textContent = "KV 缓存追加：" + chips.length + " 个 token × " +
+              fmtBytes(stat.kvPerToken) + " ≈ " + fmtBytes(stat.kvPerToken * chips.length) + "（本层）";
+          } else if (g === 4) {
+            ui.attnTag.textContent = "Q·Kᵀ：当前 token 的 Q 与每个历史 token 的 K 做点积 → 逐个打分";
+            const row = (L - 1) % 4;
+            for (let i = 0; i < chips.length - 1; i++) {
+              if (guard.cancel) return false;
+              chips[i].classList.add("attn");
+              heat[row * 5 + (i % 5)].classList.add("on");
+              await sleep(80);
+            }
+          } else if (g === 5) {
+            const row = (L - 1) % 4;
+            for (let c = 0; c < 5; c++) heat[row * 5 + c].classList.add("max");
+            ui.attnTag.textContent = "softmax：这些打分归一化成权重（和为 1），权重越高说明那个历史 token 越重要";
+          } else if (g === 6) {
+            Array.prototype.forEach.call(chips, function (c, i) {
+              c.classList.remove("attn");
+              if (i < chips.length - 1) c.classList.add("vsrc");
+            });
+            ui.attnTag.textContent = "权重 × V 求和：V 来自上面这些历史 token（虚线框），加权后汇成当前 token 的新表示";
+            await sleep(300);
+            Array.prototype.forEach.call(chips, function (c) { c.classList.remove("vsrc"); });
+          } else if (g === 8) {
+            ui.attnTag.textContent = "残差相加：注意力结果 + 原输入，形状仍是 [1, " + model.hidden + "]";
+          } else if (g === 9) {
+            Array.prototype.forEach.call(heat, function (h) { h.classList.remove("on"); h.classList.remove("max"); });
+            ui.attnTag.textContent = "注意力矩阵：每行 = 一个 token 对历史 token 的打分";
+          } else if (g === 10) {
+            ui.attnTag.textContent = "前馈子层：每个 token 各自升维 → 激活 → 降维，不与其他 token 交互";
           }
-          await sleep(26);
+
+          await sleep(58);
           Array.prototype.forEach.call(ui.inner, function (b) { b.classList.remove("on"); });
         }
-        await sleep(12);
+        await sleep(46);
       }
       return true;
+    }
+
+    function paintStrip() {
+      const list = seq.length ? seq : ["显存"];
+      ui.tStrip.innerHTML = list.map(function (t, i) {
+        return '<span class="hchip' + (i === list.length - 1 ? " cur" : "") + '">' + esc(t) + "</span>";
+      }).join("") + '<span class="tag">← 当前 token 出 Q</span>';
     }
 
     async function animHead() {
@@ -1408,15 +1517,24 @@
       for (let i = 0; i < bars.length; i++) {
         if (guard.cancel) return -1;
         bars[i].querySelector(".bar").style.height = Math.max(8, Math.round(PROBS[i] * 230)) + "px";
-        await sleep(52);
+        await sleep(110);
       }
       bars[0].classList.add("on");
-      await sleep(250);
+      await sleep(420);
       return 0;
     }
 
     function resetStage() {
       guard.cancel = true;
+      paused = false;
+      ui.pause.textContent = "暂停";
+      if (resumeFn) {
+        const f = resumeFn;
+        resumeFn = null;
+        f();
+      }
+      seq = [];
+      ui.tStrip.innerHTML = "";
       kvBytes = 0;
       scene("scTok");
       ui.sent.innerHTML = "";
@@ -1426,7 +1544,8 @@
       ui.step.textContent = "已生成 0 个 token";
       ui.batch.textContent = "本步处理 0 个 token";
       ui.layerNo.textContent = "等待";
-      ui.kvTag.textContent = "K/V → 写入 KV 缓存";
+      ui.attnTag.textContent = "注意力矩阵 [S, S]：每个 token 对历史 token 的打分";
+      Array.prototype.forEach.call(ui.heat.children, function (h) { h.classList.remove("on"); h.classList.remove("max"); });
       Array.prototype.forEach.call(ui.stack.children, function (p) { p.classList.remove("lit"); });
       Array.prototype.forEach.call(ui.inner, function (b) { b.classList.remove("on"); });
       Array.prototype.forEach.call(ui.embGrid.children, function (c) { c.classList.remove("hot"); });
@@ -1443,21 +1562,25 @@
     }
 
     function stop() {
+      guard.cancel = true;
       running = false;
       ui.start.disabled = false;
-      setPh("已暂停", "点「开始」重新播放");
+      setPh("已暂停", "画面停在当前帧，点「开始」重新播放");
     }
 
     async function play() {
       if (running) return;
       resetStage();
       running = true;
+      paused = false;
+      ui.pause.textContent = "暂停";
       guard = { cancel: false };
       ui.start.disabled = true;
 
       const toks = tokenize(ui.prompt.value).slice(0, 8);
+      seq = toks.slice();
       const steps = Math.max(1, Math.min(8, Number(ui.steps.value) || 4));
-      const prefillCount = Math.min(model.layers, 24);
+      const prefillCount = Math.min(model.layers, 12);
 
       setPh("① 分词", "句子 → " + toks.length + " 个子词 → id");
       ui.batch.textContent = "本步处理 " + toks.length + " 个 token";
@@ -1482,22 +1605,24 @@
       setPh("③ 输出头", "hidden → logits → 采样");
       if (await animHead() < 0) return stop();
       addOut(toks[0] || "显存");
+      seq.push(toks[0] || "显存");
       ui.step.textContent = "已生成 1 个 token";
       kvBytes += stat.kvPerToken;
       updateKv();
-      await sleep(230);
+      await sleep(300);
       if (guard.cancel) return stop();
 
       for (let s = 2; s <= steps; s++) {
         setPh("④ Decode 第 " + (s - 1) + " 步", "新 token 再穿过 " + model.layers + " 层");
         ui.batch.textContent = "本步处理 1 个 token";
-        if (!await animLayers("Decode", 5)) return stop();
+        if (!await animLayers("Decode", 4)) return stop();
         if (await animHead() < 0) return stop();
         addOut(CANDS[s % CANDS.length]);
+        seq.push(CANDS[s % CANDS.length]);
         kvBytes += stat.kvPerToken;
         ui.step.textContent = "已生成 " + s + " 个 token";
         updateKv();
-        await sleep(190);
+        await sleep(280);
         if (guard.cancel) return stop();
       }
 
@@ -1520,7 +1645,22 @@
 
     ui.start.addEventListener("click", play);
     ui.pause.addEventListener("click", function () {
-      if (running) stop();
+      if (!running) return;
+      if (!paused) {
+        paused = true;
+        lastPh = [ui.phase.textContent, ui.sub.textContent];
+        ui.pause.textContent = "继续";
+        setPh("已暂停", "点「继续」从当前帧接着播");
+      } else {
+        paused = false;
+        ui.pause.textContent = "暂停";
+        if (lastPh) setPh(lastPh[0], lastPh[1]);
+        if (resumeFn) {
+          const f = resumeFn;
+          resumeFn = null;
+          f();
+        }
+      }
     });
     ui.reset.addEventListener("click", resetStage);
     ui.spdBox.addEventListener("click", function (e) {
@@ -2041,8 +2181,8 @@ function renderOverview(model, stat) {
       };
     }
 
-    function openAt(rect, key) {
-      const c = CONTENT[key];
+    function openAt(rect, key, map) {
+      const c = (map || CONTENT)[key];
       if (!c) return;
       if (stop3d) { stop3d(); stop3d = null; }
       layer.classList.remove("closing");
@@ -2127,6 +2267,125 @@ function renderOverview(model, stat) {
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && isOpen) close();
     });
+
+    // 供其它模块复用同一套放大弹窗（单层内部等）
+    wrap.__morphOpen = openAt;
+    wrap.__morphClose = close;
+  }
+
+  // 单层内部的方块：点击后弹同样的放大卡片
+  function bindLayerCells(model, stat) {
+    const wrap = document.getElementById("archWrap");
+    if (!wrap || !wrap.__morphOpen) return;
+    const H = model.hidden;
+    const kvDim = model.mla ? model.kvLora : model.kvHeads * model.headDim;
+    const qDim = model.heads * (model.mla ? (model.qkNope + model.vDim) : model.headDim);
+    const single = function (n) { return "每个 token 各自计算，互不交互"; };
+
+    const stepList = function (arr) {
+      return '<div class="mc-sec"><h4>执行过程</h4><ol class="mc-steps">' +
+        arr.map(function (s, i) { return "<li><b>" + (i + 1) + "</b><span>" + s + "</span></li>"; }).join("") +
+        "</ol></div>";
+    };
+    const pack = function (title, sub, desc, steps, shape) {
+      return {
+        t: title,
+        s: sub,
+        body:
+          '<div class="mc-col">' +
+            '<p class="mc-desc">' + desc + "</p>" +
+            '<div class="mc-note"><b>张量形状</b>：' + shape + "</div>" +
+          "</div>" +
+          '<div class="mc-col">' + stepList(steps) + "</div>"
+      };
+    };
+
+    const make = function (title, sub) {
+      if (/RMSNorm|LayerNorm/.test(title)) {
+        return pack(title, sub || ("hidden " + H),
+          "归一化：逐 token 把数值压回稳定范围，" + single() + "。输出形状完全不变。",
+          ["对该 token 的 " + H + " 维向量求均方根 RMS",
+           "各元素 ÷ RMS，再乘可学习缩放 γ（逐维）",
+           "结果直接进注意力或前馈，不改变维度"],
+          "[S, " + H + "] → [S, " + H + "]");
+      }
+      if (/^q_a_proj|^q_b_proj|^q_proj/.test(title)) {
+        return pack(title, sub,
+          "把归一化后的输入投影成 Q（Query）：当前 token 用来“提问”的向量，决定它要关注谁。",
+          ["x [1, " + H + "] 乘 Wq",
+           "拆成 " + model.heads + " 个头，每头 " + Math.round(qDim / model.heads) + " 维",
+           "Q 只算当前 token，不写缓存"],
+          "[1, " + H + "] → [1, " + qDim + "]");
+      }
+      if (/^k_proj|^v_proj|^kv_a_proj|^kv_b_proj/.test(title)) {
+        return pack(title, sub,
+          "把输入投影成 K（Key）和 V（Value）：历史 token 用来被“检索”的键和供加权取用的值，全部写进 KV 缓存。",
+          ["x 乘 Wk / Wv，得到 K / V",
+           "K/V 头数 " + model.kvHeads + "，维度 " + kvDim,
+           "追加进 KV 缓存，供后续 token 复用"],
+          "[S, " + H + "] → [S, " + kvDim + "]");
+      }
+      if (/^RoPE/.test(title)) {
+        return pack(title, sub,
+          "旋转位置编码：给 Q/K 加上位置信息，让注意力能区分先后顺序；不加参数，只做旋转。",
+          ["按位置 m 计算旋转角 mθ",
+           "对 Q/K 的每对维度做二维旋转",
+           "位置信息只进 Q/K，不进 V"],
+          "Q/K 形状不变");
+      }
+      if (/注意力/.test(title)) {
+        return pack(title, sub,
+          "注意力核心：当前 token 的 Q 与所有历史 token 的 K 做点积得到打分，softmax 成权重后对 V 加权求和。",
+          ["打分 = Q·Kᵀ / √d，得到 [1, S]",
+           "softmax 归一化成权重（和为 1）",
+           "权重 × V 求和 → 当前 token 的新表示"],
+          "[1, S] × [S, " + kvDim + "] → [1, " + kvDim + "]");
+      }
+      if (/^o_proj/.test(title)) {
+        return pack(title, sub,
+          "输出投影：把多头拼接后的结果映回 hidden 维度，形状对齐残差流，才能相加。",
+          ["多头结果拼接成 [1, " + qDim + "]",
+           "乘 Wo 得到 [1, " + H + "]",
+           "准备与输入做残差相加"],
+          "[1, " + qDim + "] → [1, " + H + "]");
+      }
+      if (/残差|⊕/.test(title)) {
+        return pack(title, sub,
+          "残差连接：把子层输出与原子层输入相加，" + '给梯度一条直通路径，让几十层能训练。',
+          ["保存进入子层前的输入 x", "子层输出与 x 逐元素相加", "形状必须一致，否则不能相加"],
+          "[S, " + H + "] + [S, " + H + "] → [S, " + H + "]");
+      }
+      if (/gate_proj|up_proj|SiLU|down_proj/.test(title)) {
+        return pack(title, sub,
+          "前馈网络：" + single() + "。先升维到中间维做非线性变换，再降回 hidden。",
+          ["先升维到 " + model.inter + "（gate / up 两路）",
+           "SiLU 激活后逐元素相乘，形成门控",
+           "down_proj 降回 " + H + "，再与残差相加"],
+          "[S, " + H + "] → [S, " + model.inter + "] → [S, " + H + "]");
+      }
+      if (/router|专家/.test(title)) {
+        return pack(title, sub,
+          "MoE 路由：给每个 token 选 top-" + model.topk + " 个专家，只算被选中的专家，算力按激活量算。",
+          ["router 打分 hidden → " + model.numExperts + " 个专家",
+           "取分数最高的 top-" + model.topk + " 个",
+           "只执行这些专家，结果按权重加权求和"],
+          "[S, " + H + "] → 输出仍是 [S, " + H + "]");
+      }
+      return pack(title, sub,
+        "本模块：" + (sub || "") + "。",
+        ["接收上一层输出", "按本模块的权重做变换", "输出交给下一步"],
+        sub || ("hidden " + H));
+    };
+
+    document.addEventListener("click", function (e) {
+      const b = e.target.closest ? e.target.closest(".blk[data-zt]") : null;
+      if (!b) return;
+      e.stopPropagation();
+      if (e.preventDefault) e.preventDefault();
+      const title = b.getAttribute("data-zt") || "";
+      const sub = b.getAttribute("data-zs") || "";
+      wrap.__morphOpen(b.getBoundingClientRect(), "__layer", { __layer: make(title, sub) });
+    }, true);
   }
 
   // ------------------------------------------------------------------
@@ -2477,6 +2736,7 @@ function renderLayer(model, stat) {
     els.stamp.textContent = "渲染于 " + new Date().toLocaleTimeString("zh-CN");
     bindRunner(model, stat);
     bindOverview(model, stat);
+    bindLayerCells(model, stat);
     bindDeploy(model, stat);
     els.app.scrollIntoView({ behavior: "smooth", block: "start" });
   }
